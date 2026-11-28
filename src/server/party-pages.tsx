@@ -389,7 +389,7 @@ export async function PartyDetailPage({ kind: pageKind, id, searchParams }: { ki
   if (tab === "invoices") {
     const invoices = await prisma.voucher.findMany({
       where: { businessId: ctx.business.id, book, partyAccountId: party.accountId, type: { in: [...cfg.tradeTypes] } },
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       take: 200,
     });
     const openBy = new Map((aging?.openItems ?? []).map((o) => [o.voucherId, o]));
@@ -424,7 +424,7 @@ export async function PartyDetailPage({ kind: pageKind, id, searchParams }: { ki
     // every entry that REDUCES what is owed: receipts / payments, payment at invoice time, returns, journals
     const rows = await prisma.journalEntry.findMany({
       where: { businessId: ctx.business.id, book, accountId: party.accountId, ...(kind === "CUSTOMER" ? { credit: { gt: 0 } } : { debit: { gt: 0 } }), voucher: { type: { not: "OPENING" } } },
-      orderBy: [{ date: "desc" }],
+      orderBy: [{ date: "desc" }, { voucher: { createdAt: "desc" } }, { id: "desc" }],
       take: 300,
       include: { voucher: { select: { id: true, voucherNo: true, type: true, reference: true, payments: { include: { account: { select: { name: true } } } }, cashAccount: { select: { name: true } } } } },
     });
@@ -607,16 +607,7 @@ export async function PartyStatementPrint({ kind: pageKind, id, searchParams }: 
             </tr>
           </thead>
           <tbody>
-            <tr className="border-b border-rule font-semibold">
-              <td className="px-2 py-1.5"></td>
-              <td className="px-2 py-1.5">প্রারম্ভিক ব্যালেন্স</td>
-              <td className="px-2 py-1.5"></td>
-              <td className="px-2 py-1.5 text-slate-500">সিস্টেম</td>
-              <td className="px-2 py-1.5 text-right tabular-nums"></td>
-              <td className="px-2 py-1.5 text-right tabular-nums"></td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{formatDrCr(st.opening, cur)}</td>
-            </tr>
-            {st.lines.map((l) => (
+            {[...st.lines].reverse().map((l) => (
               <tr key={l.entryId} className="border-b border-rule">
                 <td className="px-2 py-1.5 whitespace-nowrap">{formatDate(l.date)}</td>
                 <td className="px-2 py-1.5">{l.voucherNo}</td>
@@ -627,6 +618,15 @@ export async function PartyStatementPrint({ kind: pageKind, id, searchParams }: 
                 <td className="px-2 py-1.5 text-right tabular-nums">{formatDrCr(l.balance, cur)}</td>
               </tr>
             ))}
+            <tr className="border-b border-rule font-semibold bg-slate-50">
+              <td className="px-2 py-1.5"></td>
+              <td className="px-2 py-1.5">প্রারম্ভিক ব্যালেন্স</td>
+              <td className="px-2 py-1.5"></td>
+              <td className="px-2 py-1.5 text-slate-500">সিস্টেম</td>
+              <td className="px-2 py-1.5 text-right tabular-nums"></td>
+              <td className="px-2 py-1.5 text-right tabular-nums"></td>
+              <td className="px-2 py-1.5 text-right tabular-nums">{formatDrCr(st.opening, cur)}</td>
+            </tr>
             <tr className="border-t-2 border-double border-ink-800 font-bold">
               <td className="px-2 py-1.5"></td>
               <td className="px-2 py-1.5">মোট / সমাপনী</td>

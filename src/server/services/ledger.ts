@@ -185,7 +185,7 @@ export async function statement(
 
   const entries = await prisma.journalEntry.findMany({
     where: whereClause,
-    orderBy: [{ date: "asc" }, { voucher: { createdAt: "asc" } }, { lineNo: "asc" }],
+    orderBy: [{ date: "asc" }, { voucher: { createdAt: "asc" } }, { lineNo: "asc" }, { id: "asc" }],
     take: opts.take ?? 5000,
     include: {
       voucher: {

@@ -79,30 +79,68 @@ async function partyStatementReport(ctx: AppContext, p: ReportParams, kind: "CUS
   const { from, to, range } = reportPeriod(p, ctx.business.fiscalYearStartMonth);
   const cur = ctx.business.currencySymbol;
   const st = await statement(ctx.business.id, [account.id], range);
-  const rows: ReportRow[] = [
-    { kind: "group", cells: { date: null, voucher: "প্রারম্ভিক ব্যালেন্স", type: "প্রারম্ভিক", rawType: "OPENING", against: "", narration: "", createdBy: "সিস্টেম", debit: null, credit: null, balance: st.opening, verificationStatus: "UNVERIFIED", verifiedBy: null, verifiedAt: null, verificationNote: null } },
-    ...st.lines.map((l) => ({
-      href: l.voucherId ? `/vouchers/v/${l.voucherId}` : undefined,
-      cells: {
-        date: l.date,
-        voucher: l.voucherNo,
-        voucherId: l.voucherId,
-        type: VOUCHER_TYPES[l.voucherType]?.label ?? l.voucherType,
-        rawType: l.voucherType,
-        against: l.against,
-        narration: l.narration,
-        createdBy: l.voucherType === "OPENING" ? (l.enteredBy || "সিস্টেম") : (l.enteredBy || "অ্যাডমিন"),
-        debit: l.debit || null,
-        credit: l.credit || null,
-        balance: l.balance,
-        verificationStatus: l.verificationStatus || "UNVERIFIED",
-        verifiedBy: l.verifiedBy ?? null,
-        verifiedAt: l.verifiedAt ? (l.verifiedAt instanceof Date ? l.verifiedAt.toISOString() : String(l.verifiedAt)) : null,
-        verificationNote: l.verificationNote ?? null,
-      },
-    })),
-    { kind: "total", cells: { date: null, voucher: "সমাপনী", type: "", rawType: "", against: "", narration: "", createdBy: "", debit: st.totalDebit, credit: st.totalCredit, balance: st.closing, verificationStatus: null, verifiedBy: null, verifiedAt: null, verificationNote: null } },
-  ];
+  const displayLines = p.order === "asc" ? st.lines : [...st.lines].reverse();
+  const openingRow: ReportRow = {
+    kind: "group",
+    cells: {
+      date: null,
+      voucher: "প্রারম্ভিক ব্যালেন্স",
+      type: "প্রারম্ভিক",
+      rawType: "OPENING",
+      against: "",
+      narration: "",
+      createdBy: "সিস্টেম",
+      debit: null,
+      credit: null,
+      balance: st.opening,
+      verificationStatus: "UNVERIFIED",
+      verifiedBy: null,
+      verifiedAt: null,
+      verificationNote: null,
+    },
+  };
+  const totalRow: ReportRow = {
+    kind: "total",
+    cells: {
+      date: null,
+      voucher: "সমাপনী",
+      type: "",
+      rawType: "",
+      against: "",
+      narration: "",
+      createdBy: "",
+      debit: st.totalDebit,
+      credit: st.totalCredit,
+      balance: st.closing,
+      verificationStatus: null,
+      verifiedBy: null,
+      verifiedAt: null,
+      verificationNote: null,
+    },
+  };
+  const lineRows: ReportRow[] = displayLines.map((l) => ({
+    href: l.voucherId ? `/vouchers/v/${l.voucherId}` : undefined,
+    cells: {
+      date: l.date,
+      voucher: l.voucherNo,
+      voucherId: l.voucherId,
+      type: VOUCHER_TYPES[l.voucherType]?.label ?? l.voucherType,
+      rawType: l.voucherType,
+      against: l.against,
+      narration: l.narration,
+      createdBy: l.voucherType === "OPENING" ? (l.enteredBy || "সিস্টেম") : (l.enteredBy || "অ্যাডমিন"),
+      debit: l.debit || null,
+      credit: l.credit || null,
+      balance: l.balance,
+      verificationStatus: l.verificationStatus || "UNVERIFIED",
+      verifiedBy: l.verifiedBy ?? null,
+      verifiedAt: l.verifiedAt ? (l.verifiedAt instanceof Date ? l.verifiedAt.toISOString() : String(l.verifiedAt)) : null,
+      verificationNote: l.verificationNote ?? null,
+    },
+  }));
+  const rows: ReportRow[] = p.order === "asc"
+    ? [openingRow, ...lineRows, totalRow]
+    : [...lineRows, openingRow, totalRow];
   return {
     title: `${title}: ${account.name}`,
     subtitle: periodText(from, to),

@@ -39,10 +39,9 @@ export default async function AccountLedgerPage({ params, searchParams }: { para
   const cashLike = a.kind === "CASH" || a.kind === "BANK";
   const typeLabel = (k: string) => VOUCHER_TYPES[k as VoucherTypeKey]?.label ?? k;
 
+  const displayLines = [...st.lines].reverse();
   const rows: LedgerRow[] = [
-    // the balance brought forward from before the period
-    { id: "opening", date: formatDate(from), voucherId: null, voucherNo: null, type: "OPENING", typeLabel: typeLabel("OPENING"), against: "", narration: null, enteredBy: null, debit: 0, credit: 0, balance: st.opening },
-    ...st.lines.map((l) => ({
+    ...displayLines.map((l) => ({
       id: l.entryId,
       date: formatDate(l.date),
       voucherId: l.voucherId,
@@ -56,6 +55,8 @@ export default async function AccountLedgerPage({ params, searchParams }: { para
       credit: l.credit,
       balance: l.balance,
     })),
+    // the balance brought forward from before the period
+    { id: "opening", date: formatDate(from), voucherId: null, voucherNo: null, type: "OPENING", typeLabel: typeLabel("OPENING"), against: "", narration: null, enteredBy: null, debit: 0, credit: 0, balance: st.opening },
   ];
   const subtitle = [a.group.name, NATURE_LABELS[a.nature as Nature], a.code ? `${t("কোড")} ${a.code}` : null, a.isActive ? null : t("নিষ্ক্রিয়")].filter(Boolean).map((x) => t(x as string)).join(" · ");
   const party = a.customer ?? a.supplier;

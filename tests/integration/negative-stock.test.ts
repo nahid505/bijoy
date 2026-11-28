@@ -28,7 +28,7 @@ run("Negative Stock & Auto Reconciliation Integration Tests", () => {
     );
     ctx = { businessId: business.id, userId: user.id };
 
-    acc = (await prisma.$transaction((tx) => systemAccounts(tx, ctx.businessId))) as typeof acc;
+    acc = (await prisma.$transaction((tx) => systemAccounts(tx, ctx.businessId))) as unknown as typeof acc;
 
     const unit = await prisma.unit.findFirstOrThrow({
       where: { businessId: ctx.businessId },
@@ -44,9 +44,17 @@ run("Negative Stock & Auto Reconciliation Integration Tests", () => {
     // Create a product with 0 stock
     productId = await saveProduct(ctx, {
       name: "মিনিকেট চাল ৫০ কেজি",
+      code: "MINIKET-50",
+      barcode: null,
+      categoryId: null,
+      brandId: null,
       unitId,
       purchasePrice: 60,
       salePrice: 70,
+      wholesalePrice: 65,
+      minStock: 0,
+      openingStock: 0,
+      openingRate: 0,
       trackBatch: false,
     });
   });
