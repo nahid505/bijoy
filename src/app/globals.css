@@ -148,7 +148,7 @@ html[data-lang-pending] body {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 10mm 8mm 12mm 8mm;
+    margin: 8mm;
   }
   .no-print { display: none !important; }
   body {
@@ -210,6 +210,57 @@ html[data-lang-pending] body {
     font-weight: 800 !important;
     border-top: 2px solid #000000 !important;
     color: #000000 !important;
+  }
+
+  /* ── ঘন ও বহু-কলাম বিশিষ্ট ভাড়া অটো মিল রিপোর্ট টেবিল ফিট (A4 Portrait Fit) ── */
+  table.rented-mill-report-table,
+  .rented-mill-report-table table,
+  table.compact-print-table,
+  .compact-print-table table {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  table.rented-mill-report-table th,
+  .rented-mill-report-table th,
+  table.compact-print-table th,
+  .compact-print-table th {
+    font-size: 10px !important;
+    font-weight: 800 !important;
+    padding: 3px 2.5px !important;
+    line-height: 1.15 !important;
+    border: 1px solid #000000 !important;
+    background-color: #f1f5f9 !important;
+    color: #000000 !important;
+    white-space: normal !important;
+    word-break: normal !important;
+  }
+
+  table.rented-mill-report-table td,
+  .rented-mill-report-table td,
+  table.compact-print-table td,
+  .compact-print-table td {
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    padding: 2.5px 2px !important;
+    line-height: 1.2 !important;
+    border: 1px solid #333333 !important;
+    color: #000000 !important;
+    white-space: normal !important;
+    word-break: normal !important;
+  }
+
+  table.rented-mill-report-table tfoot td,
+  .rented-mill-report-table tfoot td,
+  table.compact-print-table tfoot td,
+  .compact-print-table tfoot td {
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    padding: 3px 2px !important;
+    border-top: 2px solid #000000 !important;
+    line-height: 1.2 !important;
   }
 
   /* স্বাক্ষর সেকশন */

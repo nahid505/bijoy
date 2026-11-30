@@ -373,48 +373,48 @@ export default async function DailyCashReportPage({
       />
 
       {/* Side-by-side Dual Table (Left: Expenses, Right: Deposits & Cash summary) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2 print:gap-4 print:text-black">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2 print:gap-3 print:text-black">
         {/* বাম পাশের টেবিল (খরচের অংশ) */}
-        <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:border-black print:rounded-none">
+        <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full">
           <div className="border-b border-rule bg-slate-100/80 px-3 py-2 text-center print:bg-slate-200 print:border-black">
-            <h2 className="text-sm font-bold text-ink-900 print:text-black">
+            <h2 className="text-sm font-bold text-ink-900 print:text-black print:text-xs">
               খরচের অংশ (খরচ বিবরণী)
             </h2>
           </div>
-          <table className="w-full text-left text-xs print:text-xs">
+          <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
             <thead>
               <tr className="border-b border-rule bg-slate-50 text-slate-700 print:border-black print:bg-slate-100 font-bold">
-                <th className="py-2 px-2.5 w-12 text-center">ক্র. নং</th>
-                <th className="py-2 px-2.5">বিবরণ / খরচের খাত</th>
-                <th className="py-2 px-2.5 text-right w-28">খরচ টাকা</th>
+                <th className="py-2 px-2.5 w-12 text-center print:py-1 print:px-1 print:w-8">ক্র. নং</th>
+                <th className="py-2 px-2.5 print:py-1 print:px-1.5">বিবরণ / খরচের খাত</th>
+                <th className="py-2 px-2.5 text-right w-28 print:py-1 print:px-1.5 print:w-24">খরচ টাকা</th>
                 {role !== "PARTNER" && (
-                  <th className="py-2 px-1 text-center w-12 no-print">একশন</th>
+                  <th className="py-2 px-1 text-center w-12 no-print print:hidden">একশন</th>
                 )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 print:divide-black">
               {expenseRows.length === 0 ? (
                 <tr>
-                  <td colSpan={role !== "PARTNER" ? 4 : 3} className="py-8 text-center text-slate-400 print:text-slate-600">
+                  <td colSpan={role !== "PARTNER" ? 4 : 3} className="py-8 text-center text-slate-400 print:text-slate-600 print:py-4">
                     আজ কোনো খরচের এন্ট্রি নেই
                   </td>
                 </tr>
               ) : (
                 expenseRows.map((row, idx) => (
                   <tr key={row.id} className="hover:bg-slate-50/60">
-                    <td className="py-2 px-2.5 text-center font-medium text-slate-500">
+                    <td className="py-2 px-2.5 text-center font-medium text-slate-500 print:text-black print:py-1 print:px-1">
                       {toBn(idx + 1)}
                     </td>
-                    <td className="py-2.5 px-2.5 font-medium text-ink-900 print:text-black">
+                    <td className="py-2.5 px-2.5 font-medium text-ink-900 print:text-black print:py-1 print:px-1.5">
                       <span className="font-bold">{row.category}</span>
                       {row.description && ` - ${row.description}`}
-                      {row.paidTo && <span className="text-[11px] text-slate-500 block">বিবরণ/রেফারেন্স: {row.paidTo}</span>}
+                      {row.paidTo && <span className="text-[11px] text-slate-500 print:text-slate-700 print:text-[8.5px] block">বিবরণ/রেফারেন্স: {row.paidTo}</span>}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-bold text-red-700 print:text-black">
+                    <td className="py-2 px-2.5 text-right font-bold text-red-700 print:text-black print:py-1 print:px-1.5">
                       {formatBnCurrency(row.amount)}
                     </td>
                     {role !== "PARTNER" && (
-                      <td className="py-2 px-1 text-center no-print">
+                      <td className="py-2 px-1 text-center no-print print:hidden">
                         {row.isFund && row.rawFund ? (
                           <FundTransactionRowActions
                             transaction={row.rawFund as any}
@@ -433,55 +433,55 @@ export default async function DailyCashReportPage({
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-rule bg-slate-100 font-bold text-xs print:border-black print:bg-slate-200">
-                <td colSpan={2} className="py-2.5 px-3 text-right">
+                <td colSpan={2} className="py-2.5 px-3 text-right print:py-1 print:px-1.5">
                   মোট খরচ:
                 </td>
-                <td className="py-2.5 px-3 text-right text-red-700 print:text-black font-extrabold text-sm">
+                <td className="py-2.5 px-3 text-right text-red-700 print:text-black font-extrabold text-sm print:text-xs print:py-1 print:px-1.5">
                   {formatBnCurrency(totalDayExpenses)}
                 </td>
-                {role !== "PARTNER" && <td className="no-print"></td>}
+                {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
               </tr>
             </tfoot>
           </table>
         </div>
 
         {/* ডান পাশের টেবিল (জমা ও ক্যাশ হিসাবের অংশ) */}
-        <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:border-black print:rounded-none">
+        <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full">
           <div className="border-b border-rule bg-slate-100/80 px-3 py-2 text-center print:bg-slate-200 print:border-black">
-            <h2 className="text-sm font-bold text-ink-900 print:text-black">
+            <h2 className="text-sm font-bold text-ink-900 print:text-black print:text-xs">
               জমা ও ক্যাশ হিসাবের অংশ
             </h2>
           </div>
-          <table className="w-full text-left text-xs print:text-xs">
+          <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
             <thead>
               <tr className="border-b border-rule bg-slate-50 text-slate-700 print:border-black print:bg-slate-100 font-bold">
-                <th className="py-2 px-2.5 w-12 text-center">ক্র. নং</th>
-                <th className="py-2 px-2.5">জমার বিবরণ</th>
-                <th className="py-2 px-2.5 text-right w-28">জমা টাকা</th>
+                <th className="py-2 px-2.5 w-12 text-center print:py-1 print:px-1 print:w-8">ক্র. নং</th>
+                <th className="py-2 px-2.5 print:py-1 print:px-1.5">জমার বিবরণ</th>
+                <th className="py-2 px-2.5 text-right w-28 print:py-1 print:px-1.5 print:w-24">জমা টাকা</th>
                 {role !== "PARTNER" && (
-                  <th className="py-2 px-1 text-center w-12 no-print">একশন</th>
+                  <th className="py-2 px-1 text-center w-12 no-print print:hidden">একশন</th>
                 )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 print:divide-black">
               {depositRows.map((row, idx) => (
                 <tr key={`${row.type}-${row.id}`} className="hover:bg-slate-50/60">
-                  <td className="py-2 px-2.5 text-center font-medium text-slate-500">
+                  <td className="py-2 px-2.5 text-center font-medium text-slate-500 print:text-black print:py-1 print:px-1">
                     {row.type === "OPENING" ? "—" : toBn(idx)}
                   </td>
-                  <td className="py-2.5 px-2.5 font-medium text-ink-900 print:text-black">
+                  <td className="py-2.5 px-2.5 font-medium text-ink-900 print:text-black print:py-1 print:px-1.5">
                     <span className="font-bold">{row.label}</span>
                     {row.subDetails && (
-                      <span className="text-[11px] text-slate-500 print:text-slate-700 block">
+                      <span className="text-[11px] text-slate-500 print:text-slate-700 print:text-[8.5px] block">
                         {row.subDetails}
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 print:text-black">
+                  <td className="py-2.5 px-2.5 text-right font-bold text-emerald-700 print:text-black print:py-1 print:px-1.5">
                     {formatBnCurrency(row.amount)}
                   </td>
                   {role !== "PARTNER" && (
-                    <td className="py-2 px-1 text-center no-print">
+                    <td className="py-2 px-1 text-center no-print print:hidden">
                       {row.type === "PAYMENT" && row.rawPayment ? (
                         <PaymentRowActions
                           payment={row.rawPayment}
@@ -520,33 +520,33 @@ export default async function DailyCashReportPage({
             <tfoot>
               {/* মোট জমা */}
               <tr className="border-t-2 border-rule bg-slate-50 font-bold text-xs print:border-black print:bg-slate-100">
-                <td colSpan={2} className="py-2.5 px-3 text-right">
+                <td colSpan={2} className="py-2.5 px-3 text-right print:py-1 print:px-1.5">
                   মোট জমা:
                 </td>
-                <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-bold">
+                <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-bold print:py-1 print:px-1.5">
                   {formatBnCurrency(totalDayDeposits)}
                 </td>
-                {role !== "PARTNER" && <td className="no-print"></td>}
+                {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
               </tr>
               {/* মোট খরচ */}
               <tr className="border-t border-slate-200 bg-slate-50 font-bold text-xs print:border-black print:bg-slate-100">
-                <td colSpan={2} className="py-2.5 px-3 text-right text-red-700 print:text-black">
+                <td colSpan={2} className="py-2.5 px-3 text-right text-red-700 print:text-black print:py-1 print:px-1.5">
                   মোট খরচ (বাদ):
                 </td>
-                <td className="py-2.5 px-3 text-right text-red-700 print:text-black font-bold">
+                <td className="py-2.5 px-3 text-right text-red-700 print:text-black font-bold print:py-1 print:px-1.5">
                   {formatBnCurrency(totalDayExpenses)}
                 </td>
-                {role !== "PARTNER" && <td className="no-print"></td>}
+                {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
               </tr>
               {/* আজকের অবশিষ্ট ক্যাশ */}
               <tr className="border-t-2 border-rule bg-emerald-50/80 font-bold text-xs print:border-black print:bg-slate-200">
-                <td colSpan={2} className="py-2.5 px-3 text-right text-emerald-950 print:text-black text-sm">
+                <td colSpan={2} className="py-2.5 px-3 text-right text-emerald-950 print:text-black text-sm print:text-xs print:py-1 print:px-1.5">
                   আজকের অবশিষ্ট ক্যাশ:
                 </td>
-                <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-extrabold text-base">
+                <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-extrabold text-base print:text-sm print:py-1 print:px-1.5">
                   {formatBnCurrency(closingCashBalance)}
                 </td>
-                {role !== "PARTNER" && <td className="no-print"></td>}
+                {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
               </tr>
             </tfoot>
           </table>

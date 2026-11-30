@@ -272,8 +272,8 @@ export default async function MillingBillsPage({
             <b>&ldquo;+ নতুন ধান প্রাপ্তি (অটো বিলসহ)&rdquo;</b> বাটনে ক্লিক করে ধান গ্রহণ করুন।
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
               <thead>
                 <tr className="border-b border-rule bg-slate-50 text-slate-600 font-bold">
                   <th className="py-2.5 px-3">বিল / রশিদ নং</th>
@@ -285,9 +285,9 @@ export default async function MillingBillsPage({
                   <th className="py-2.5 px-3 text-right font-black text-ink-900">মোট বিল</th>
                   <th className="py-2.5 px-3 text-right text-emerald-700">নগদ জমা</th>
                   <th className="py-2.5 px-3 text-right font-black text-red-700">বাকি</th>
-                  <th className="py-2.5 px-3 text-center no-print">লেজার</th>
+                  <th className="py-2.5 px-3 text-center no-print print:hidden">লেজার</th>
                   {role !== "PARTNER" && (
-                    <th className="py-2.5 px-3 text-center no-print">অ্যাকশন</th>
+                    <th className="py-2.5 px-3 text-center no-print print:hidden">অ্যাকশন</th>
                   )}
                 </tr>
               </thead>
@@ -356,7 +356,7 @@ export default async function MillingBillsPage({
                     <td className="py-2.5 px-3 text-right font-black text-red-700">
                       {formatBnCurrency(b.dueAmount)}
                     </td>
-                    <td className="py-2.5 px-3 text-center no-print">
+                    <td className="py-2.5 px-3 text-center no-print print:hidden">
                       <Link
                         href={`/rented-mill/party-ledger?partyId=${b.partyId}`}
                         className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300"
@@ -365,7 +365,7 @@ export default async function MillingBillsPage({
                       </Link>
                     </td>
                     {role !== "PARTNER" && (
-                      <td className="py-2.5 px-3 text-center no-print">
+                      <td className="py-2.5 px-3 text-center no-print print:hidden">
                         {b.source === "MANUAL" ? (
                           <MillingBillRowActions
                             bill={b}

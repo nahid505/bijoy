@@ -141,8 +141,8 @@ export default async function ByproductSalesPage({
             কোনো বিক্রয় রেকর্ড পাওয়া যায়নি। উপরে <b>&ldquo;নতুন ভুষি / কুঁড়া বিক্রয় এন্ট্রি&rdquo;</b> বাটনে ক্লিক করে বিক্রয় যোগ করুন।
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
               <thead>
                 <tr className="border-b border-rule bg-slate-50 text-slate-600">
                   <th className="py-2.5 px-3 font-semibold">চালান নং</th>
@@ -155,7 +155,7 @@ export default async function ByproductSalesPage({
                   <th className="py-2.5 px-3 font-semibold text-right">প্রাপ্ত টাকা</th>
                   <th className="py-2.5 px-3 font-semibold text-right">বাকি</th>
                   {role !== "PARTNER" && (
-                    <th className="py-2.5 px-3 font-semibold text-center no-print">অ্যাকশন</th>
+                    <th className="py-2.5 px-3 font-semibold text-center no-print print:hidden">অ্যাকশন</th>
                   )}
                 </tr>
               </thead>
@@ -204,7 +204,7 @@ export default async function ByproductSalesPage({
                       {formatBnCurrency(s.dueAmount)}
                     </td>
                     {role !== "PARTNER" && (
-                      <td className="py-2.5 px-3 text-center no-print">
+                      <td className="py-2.5 px-3 text-center no-print print:hidden">
                         <ByproductSaleRowActions sale={s} role={role} compact={false} />
                       </td>
                     )}

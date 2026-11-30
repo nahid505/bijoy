@@ -118,18 +118,18 @@ export default async function DryerMillingReportPage({
       />
 
       {/* Main Table */}
-      <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:border-black print:rounded-none">
-        <table className="w-full text-left text-xs print:text-xs">
+      <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full">
+        <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
           <thead>
             <tr className="border-b border-rule bg-slate-100/90 text-slate-800 print:border-black print:bg-slate-200 font-bold">
-              <th className="py-2.5 px-3 w-12 text-center">ক্রমিক নং</th>
-              <th className="py-2.5 px-3">পার্টির নাম</th>
-              <th className="py-2.5 px-3 text-center">ডায়ার নং</th>
-              <th className="py-2.5 px-3 text-right">ব্যবহৃত বস্তার সংখ্যা</th>
-              <th className="py-2.5 px-3 text-right">ছাটাইকৃত কেজি</th>
-              <th className="py-2.5 px-3 text-right">বর্তমান মজুদ (বস্তা)</th>
+              <th className="py-2.5 px-3 w-12 text-center print:py-1 print:px-1.5 print:w-8">ক্রমিক নং</th>
+              <th className="py-2.5 px-3 print:py-1 print:px-2">পার্টির নাম</th>
+              <th className="py-2.5 px-3 text-center print:py-1 print:px-1.5">ডায়ার নং</th>
+              <th className="py-2.5 px-3 text-right print:py-1 print:px-2">ব্যবহৃত বস্তার সংখ্যা</th>
+              <th className="py-2.5 px-3 text-right print:py-1 print:px-2">ছাটাইকৃত কেজি</th>
+              <th className="py-2.5 px-3 text-right print:py-1 print:px-2">বর্তমান মজুদ (বস্তা)</th>
               {role !== "PARTNER" && (
-                <th className="py-2.5 px-3 text-center w-16 no-print">একশন</th>
+                <th className="py-2.5 px-3 text-center w-16 no-print print:hidden">একশন</th>
               )}
             </tr>
           </thead>
@@ -145,38 +145,38 @@ export default async function DryerMillingReportPage({
                 const stock = partyStockMap.get(item.partyId) ?? 0;
                 return (
                   <tr key={item.id} className="hover:bg-slate-50/60">
-                    <td className="py-2.5 px-3 text-center font-semibold text-slate-600 print:text-black">
+                    <td className="py-2.5 px-3 text-center font-semibold text-slate-600 print:text-black print:py-1 print:px-1.5">
                       {toBn(idx + 1)}
                     </td>
-                    <td className="py-2.5 px-3 font-bold text-ink-900 print:text-black">
+                    <td className="py-2.5 px-3 font-bold text-ink-900 print:text-black print:py-1 print:px-2">
                       {item.party.name}
                       {item.party.isSelfParty && (
-                        <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] text-amber-800 font-normal">
+                        <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] text-amber-800 font-normal print:border print:border-black print:text-black">
                           নিজস্ব
                         </span>
                       )}
                       {item.notes && (
-                        <span className="block text-[10px] text-slate-400 print:text-slate-600 font-normal">
+                        <span className="block text-[10px] text-slate-400 print:text-slate-700 font-normal">
                           {item.notes}
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-center">
+                    <td className="py-2.5 px-3 text-center print:py-1 print:px-1.5">
                       <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-800 print:bg-transparent print:p-0 print:text-black">
                         {item.dryerNo}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold text-amber-900 print:text-black">
+                    <td className="py-2.5 px-3 text-right font-bold text-amber-900 print:text-black print:py-1 print:px-2">
                       {toBn(item.usedBags.toFixed(2))}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-black text-emerald-700 print:text-black">
+                    <td className="py-2.5 px-3 text-right font-black text-emerald-700 print:text-black print:py-1 print:px-2">
                       {toBn(item.milledKg.toLocaleString("bn-BD"))} কেজি
                     </td>
-                    <td className="py-2.5 px-3 text-right font-extrabold text-brand-700 print:text-black">
+                    <td className="py-2.5 px-3 text-right font-extrabold text-brand-700 print:text-black print:py-1 print:px-2">
                       {toBn(stock.toFixed(2))} বস্তা
                     </td>
                     {role !== "PARTNER" && (
-                      <td className="py-2.5 px-3 text-center no-print">
+                      <td className="py-2.5 px-3 text-center no-print print:hidden">
                         <DryerMillingRowActions
                           entry={item}
                           parties={allParties}
@@ -192,19 +192,19 @@ export default async function DryerMillingReportPage({
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-rule bg-slate-100 font-bold text-xs print:border-black print:bg-slate-200">
-              <td colSpan={3} className="py-2.5 px-3 text-right">
+              <td colSpan={3} className="py-2.5 px-3 text-right print:py-1 print:px-2">
                 সর্বমোট:
               </td>
-              <td className="py-2.5 px-3 text-right text-amber-950 print:text-black font-extrabold text-sm">
+              <td className="py-2.5 px-3 text-right text-amber-950 print:text-black font-extrabold text-sm print:text-xs print:py-1 print:px-2">
                 {toBn(totalUsedBags.toFixed(2))} বস্তা
               </td>
-              <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-extrabold text-sm">
+              <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-extrabold text-sm print:text-xs print:py-1 print:px-2">
                 {toBn(totalMilledKg.toLocaleString("bn-BD"))} কেজি
               </td>
-              <td className="py-2.5 px-3 text-right text-slate-600 print:text-black">
+              <td className="py-2.5 px-3 text-right text-slate-600 print:text-black print:py-1 print:px-2">
                 (পার্টিভিত্তিক মজুদ)
               </td>
-              {role !== "PARTNER" && <td className="no-print"></td>}
+              {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
             </tr>
           </tfoot>
         </table>

@@ -12,6 +12,7 @@ import {
   RentedMillTabs,
 } from "../rented-mill-ui";
 import { PartyLedgerClient, type PartyOption } from "./party-ledger-client";
+import { PartyLedgerTabs } from "./party-ledger-tabs";
 import {
   ReceiptRowActions,
   DryerMillingRowActions,
@@ -421,19 +422,23 @@ export default async function RentedMillPartyLedgerPage({
             </div>
           </div>
 
-          {/* SECTION 1: ধান ও স্টক খতিয়ান */}
-          <div className="rounded-2xl border border-rule bg-white shadow-xs overflow-hidden">
-            <div className="border-b border-rule bg-ink-50/50 px-5 py-3 flex items-center justify-between">
-              <h3 className="text-sm sm:text-base font-bold text-ink-900 flex items-center gap-2">
-                <span>🌾</span> ১. ধান প্রাপ্তি ও স্টক খতিয়ান
-              </h3>
-              <span className="text-xs text-ink-600 font-medium">
-                মোট রেকর্ড: {toBn(stockTimeline.length)} টি
-              </span>
-            </div>
+          {/* Interactive Tabs for Section 1 (ধান ও স্টক) and Section 2 (আর্থিক লেনদেন) */}
+          <PartyLedgerTabs
+            stockCount={stockTimeline.length}
+            financialCount={financialTimeline.length}
+            stockSection={
+              <div className="rounded-2xl border border-rule bg-white shadow-xs overflow-hidden print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full">
+                <div className="border-b border-rule bg-ink-50/50 px-5 py-3 flex items-center justify-between">
+                  <h3 className="text-sm sm:text-base font-bold text-ink-900 flex items-center gap-2">
+                    <span>🌾</span> ১. ধান প্রাপ্তি ও স্টক খতিয়ান
+                  </h3>
+                  <span className="text-xs text-ink-600 font-medium">
+                    মোট রেকর্ড: {toBn(stockTimeline.length)} টি
+                  </span>
+                </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
+                <div className="overflow-x-auto print:overflow-visible print:w-full">
+              <table className="w-full text-left text-xs sm:text-sm print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
                 <thead>
                   <tr className="border-b border-rule bg-ink-50 text-[11px] sm:text-xs font-bold text-ink-700 uppercase">
                     <th className="py-2.5 px-3">তারিখ</th>
@@ -450,7 +455,7 @@ export default async function RentedMillPartyLedgerPage({
                       হাতে মজুদ (কেজি)
                     </th>
                     {role !== "PARTNER" && (
-                      <th className="py-2.5 px-3 text-center no-print">অ্যাকশন</th>
+                      <th className="py-2.5 px-3 text-center no-print print:hidden">অ্যাকশন</th>
                     )}
                   </tr>
                 </thead>
@@ -500,7 +505,7 @@ export default async function RentedMillPartyLedgerPage({
                           {toBn(Math.round(row.balanceKg).toLocaleString())} কেজি
                         </td>
                         {role !== "PARTNER" && (
-                          <td className="py-2.5 px-3 text-center no-print">
+                          <td className="py-2.5 px-3 text-center no-print print:hidden">
                             {row.type === "RECEIPT" ? (
                               <ReceiptRowActions
                                 receipt={row.rawData}
@@ -547,16 +552,16 @@ export default async function RentedMillPartyLedgerPage({
                       <td className="py-2.5 px-3 text-right text-teal-950 font-black bg-teal-100/60">
                         {toBn(Math.round(selectedData.currentStockKg).toLocaleString())} কেজি
                       </td>
-                      {role !== "PARTNER" && <td className="no-print"></td>}
+                      {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
                     </tr>
                   </tfoot>
                 )}
               </table>
             </div>
           </div>
-
-          {/* SECTION 2: আর্থিক লেনদেন ও বকেয়া খতিয়ান */}
-          <div className="rounded-2xl border border-rule bg-white shadow-xs overflow-hidden">
+        }
+        financialSection={
+          <div className="rounded-2xl border border-rule bg-white shadow-xs overflow-hidden print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full">
             <div className="border-b border-rule bg-ink-50/50 px-5 py-3 flex items-center justify-between">
               <h3 className="text-sm sm:text-base font-bold text-ink-900 flex items-center gap-2">
                 <span>💰</span> ২. আর্থিক লেনদেন ও বিল পরিশোধ খতিয়ান
@@ -566,8 +571,8 @@ export default async function RentedMillPartyLedgerPage({
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
+            <div className="overflow-x-auto print:overflow-visible print:w-full">
+              <table className="w-full text-left text-xs sm:text-sm print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
                 <thead>
                   <tr className="border-b border-rule bg-ink-50 text-[11px] sm:text-xs font-bold text-ink-700 uppercase">
                     <th className="py-2.5 px-3">তারিখ</th>
@@ -579,7 +584,7 @@ export default async function RentedMillPartyLedgerPage({
                       চলমান বাকি (ব্যালেন্স)
                     </th>
                     {role !== "PARTNER" && (
-                      <th className="py-2.5 px-3 text-center no-print">অ্যাকশন</th>
+                      <th className="py-2.5 px-3 text-center no-print print:hidden">অ্যাকশন</th>
                     )}
                   </tr>
                 </thead>
@@ -612,7 +617,7 @@ export default async function RentedMillPartyLedgerPage({
                           {formatBnCurrency(row.balanceDue)}
                         </td>
                         {role !== "PARTNER" && (
-                          <td className="py-2.5 px-3 text-center no-print">
+                          <td className="py-2.5 px-3 text-center no-print print:hidden">
                             {row.kind === "PAYMENT" ? (
                               <PaymentRowActions
                                 payment={row.rawData}
@@ -653,28 +658,30 @@ export default async function RentedMillPartyLedgerPage({
                       <td className="py-2.5 px-3 text-right font-black text-red-800 bg-red-100/60">
                         {formatBnCurrency(selectedData.totalDue)}
                       </td>
-                      {role !== "PARTNER" && <td className="no-print"></td>}
+                      {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
                     </tr>
                   </tfoot>
                 )}
               </table>
             </div>
           </div>
+        }
+      />
 
-          {/* Signature Blocks for Print A4 */}
-          <div className="hidden print:grid grid-cols-2 gap-12 pt-16 mt-12 border-t border-dashed border-gray-400 text-xs sm:text-sm">
-            <div className="text-center">
-              <div className="border-t border-black w-48 mx-auto pt-1 font-bold">
-                পার্টির স্বাক্ষর
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="border-t border-black w-48 mx-auto pt-1 font-bold">
-                হিসাবরক্ষক / মিল কর্তৃপক্ষ
-              </div>
-            </div>
+      {/* Signature Blocks for Print A4 */}
+      <div className="hidden print:grid grid-cols-2 gap-12 pt-16 mt-12 border-t border-dashed border-gray-400 text-xs sm:text-sm print:break-inside-avoid">
+        <div className="text-center">
+          <div className="border-t border-black w-48 mx-auto pt-1 font-bold">
+            পার্টির স্বাক্ষর
           </div>
         </div>
+        <div className="text-center">
+          <div className="border-t border-black w-48 mx-auto pt-1 font-bold">
+            হিসাবরক্ষক / মিল কর্তৃপক্ষ
+          </div>
+        </div>
+      </div>
+    </div>
       ) : (
         /* CASE 2: No specific party selected -> All Parties Summary */
         <div className="space-y-6">
@@ -724,8 +731,8 @@ export default async function RentedMillPartyLedgerPage({
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
+            <div className="overflow-x-auto print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full print:max-w-full">
+              <table className="w-full text-left text-xs sm:text-sm print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
                 <thead>
                   <tr className="border-b border-rule bg-ink-50 text-[11px] sm:text-xs font-bold text-ink-700 uppercase">
                     <th className="py-2.5 px-3">ক্রমিক</th>
@@ -741,7 +748,7 @@ export default async function RentedMillPartyLedgerPage({
                     <th className="py-2.5 px-3 text-right bg-red-50/60 font-black text-red-950">
                       মোট বাকি (Due)
                     </th>
-                    <th className="py-2.5 px-3 text-center no-print">খতিয়ান বিবরণ</th>
+                    <th className="py-2.5 px-3 text-center no-print print:hidden">খতিয়ান বিবরণ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule font-medium">
@@ -796,7 +803,7 @@ export default async function RentedMillPartyLedgerPage({
                         }`}>
                           {formatBnCurrency(s.totalDue)}
                         </td>
-                        <td className="py-2.5 px-3 text-center no-print">
+                        <td className="py-2.5 px-3 text-center no-print print:hidden">
                           <Link
                             href={`/rented-mill/party-ledger?partyId=${s.party.id}`}
                             className="rounded-lg bg-ink-100 hover:bg-brand-50 hover:text-brand-700 px-2.5 py-1 text-xs font-semibold text-ink-700 transition"
@@ -841,7 +848,7 @@ export default async function RentedMillPartyLedgerPage({
                       <td className="py-3 px-3 text-right text-red-800 font-black bg-red-100/60">
                         {formatBnCurrency(grandTotalDue)}
                       </td>
-                      <td className="no-print"></td>
+                      <td className="no-print print:hidden"></td>
                     </tr>
                   </tfoot>
                 )}
@@ -850,7 +857,7 @@ export default async function RentedMillPartyLedgerPage({
           </div>
 
           {/* Signature Blocks for Print A4 */}
-          <div className="hidden print:grid grid-cols-2 gap-12 pt-16 mt-12 border-t border-dashed border-gray-400 text-xs sm:text-sm">
+          <div className="hidden print:grid grid-cols-2 gap-12 pt-16 mt-12 border-t border-dashed border-gray-400 text-xs sm:text-sm print:break-inside-avoid">
             <div className="text-center">
               <div className="border-t border-black w-48 mx-auto pt-1 font-bold">
                 যাচাইকারী কর্মকর্তা

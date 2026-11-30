@@ -265,7 +265,7 @@ export default async function RentedMillExpensesPage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
               <thead>
                 <tr className="border-b border-rule bg-slate-50 text-slate-600">
                   <th className="py-2.5 px-3 font-semibold">খরচ নং</th>
@@ -275,7 +275,7 @@ export default async function RentedMillExpensesPage({
                   <th className="py-2.5 px-3 font-semibold">প্রাপক</th>
                   <th className="py-2.5 px-3 font-semibold text-right">টাকার পরিমাণ</th>
                   {role !== "PARTNER" && (
-                    <th className="py-2.5 px-3 font-semibold text-center no-print">অ্যাকশন</th>
+                    <th className="py-2.5 px-3 font-semibold text-center no-print print:hidden">অ্যাকশন</th>
                   )}
                 </tr>
               </thead>
@@ -320,7 +320,7 @@ export default async function RentedMillExpensesPage({
                       {formatBnCurrency(x.amount)}
                     </td>
                     {role !== "PARTNER" && (
-                      <td className="py-2.5 px-3 text-center no-print">
+                      <td className="py-2.5 px-3 text-center no-print print:hidden">
                         <ExpenseRowActions expense={x} role={role} compact={false} />
                       </td>
                     )}
@@ -335,7 +335,7 @@ export default async function RentedMillExpensesPage({
                   <td className="py-2.5 px-3 text-right text-red-700">
                     {formatBnCurrency(totalExpenseAmount)}
                   </td>
-                  {role !== "PARTNER" && <td></td>}
+                  {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
                 </tr>
               </tfoot>
             </table>

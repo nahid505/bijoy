@@ -202,38 +202,38 @@ export default async function ExpenseDetailsReportPage({
       />
 
       {/* Main Expenses Table */}
-      <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:border-black print:rounded-none">
-        <table className="w-full text-left text-xs print:text-xs">
+      <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden print:overflow-visible print:border-black print:rounded-none print:shadow-none print:w-full">
+        <table className="w-full text-left text-xs print:text-[10px] print:w-full print:table-auto rented-mill-report-table">
           <thead>
             <tr className="border-b border-rule bg-slate-100/90 text-slate-800 print:border-black print:bg-slate-200 font-bold">
-              <th className="py-2.5 px-3 w-14 text-center">ক্রমিক নং</th>
-              <th className="py-2.5 px-3 w-28">তারিখ</th>
-              <th className="py-2.5 px-3 w-40">খরচের খাত</th>
-              <th className="py-2.5 px-3">বিস্তারিত বিবরণ</th>
-              <th className="py-2.5 px-3 w-32">প্রাপক</th>
-              <th className="py-2.5 px-3 text-right w-36">পরিমাণ (টাকা)</th>
+              <th className="py-2.5 px-3 w-14 text-center print:py-1 print:px-1.5 print:w-8">ক্রমিক নং</th>
+              <th className="py-2.5 px-3 w-28 print:py-1 print:px-2 print:w-24">তারিখ</th>
+              <th className="py-2.5 px-3 w-40 print:py-1 print:px-2">খরচের খাত</th>
+              <th className="py-2.5 px-3 print:py-1 print:px-2">বিস্তারিত বিবরণ</th>
+              <th className="py-2.5 px-3 w-32 print:py-1 print:px-2">প্রাপক</th>
+              <th className="py-2.5 px-3 text-right w-36 print:py-1 print:px-2">পরিমাণ (টাকা)</th>
               {role !== "PARTNER" && (
-                <th className="py-2.5 px-3 text-center w-16 no-print">একশন</th>
+                <th className="py-2.5 px-3 text-center w-16 no-print print:hidden">একশন</th>
               )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 print:divide-black">
             {expenses.length === 0 ? (
               <tr>
-                <td colSpan={role !== "PARTNER" ? 7 : 6} className="py-12 text-center text-slate-400 print:text-slate-600">
+                <td colSpan={role !== "PARTNER" ? 7 : 6} className="py-12 text-center text-slate-400 print:text-slate-600 print:py-6">
                   নির্বাচিত সময়সীমায় কোনো খরচের এন্ট্রি পাওয়া যায়নি।
                 </td>
               </tr>
             ) : (
               expenses.map((exp, idx) => (
                 <tr key={exp.id} className="hover:bg-slate-50/60">
-                  <td className="py-2.5 px-3 text-center font-semibold text-slate-600 print:text-black">
+                  <td className="py-2.5 px-3 text-center font-semibold text-slate-600 print:text-black print:py-1 print:px-1.5">
                     {toBn(idx + 1)}
                   </td>
-                  <td className="py-2.5 px-3 text-slate-500 print:text-black">
+                  <td className="py-2.5 px-3 text-slate-500 print:text-black print:py-1 print:px-2">
                     {getBengaliDateLabel(exp.date)}
                   </td>
-                  <td className="py-2.5 px-3 font-bold text-ink-900 print:text-black">
+                  <td className="py-2.5 px-3 font-bold text-ink-900 print:text-black print:py-1 print:px-2">
                     <span
                       className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold print:p-0 ${
                         exp.category === "মাসিক মিল ভাড়া"
@@ -248,17 +248,17 @@ export default async function ExpenseDetailsReportPage({
                       {exp.category}
                     </span>
                   </td>
-                  <td className="py-2.5 px-3 font-medium text-ink-900 print:text-black">
+                  <td className="py-2.5 px-3 font-medium text-ink-900 print:text-black print:py-1 print:px-2">
                     {exp.description || "—"}
                   </td>
-                  <td className="py-2.5 px-3 text-slate-600 print:text-black">
+                  <td className="py-2.5 px-3 text-slate-600 print:text-black print:py-1 print:px-2">
                     {exp.paidTo || "—"}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-bold text-red-700 print:text-black">
+                  <td className="py-2.5 px-3 text-right font-bold text-red-700 print:text-black print:py-1 print:px-2">
                     {formatBnCurrency(exp.amount)}
                   </td>
                   {role !== "PARTNER" && (
-                    <td className="py-2.5 px-3 text-center no-print">
+                    <td className="py-2.5 px-3 text-center no-print print:hidden">
                       <ExpenseRowActions expense={exp} role={role} compact={true} />
                     </td>
                   )}
@@ -268,13 +268,13 @@ export default async function ExpenseDetailsReportPage({
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-rule bg-slate-100 font-bold text-xs print:border-black print:bg-slate-200">
-              <td colSpan={5} className="py-2.5 px-3 text-right">
+              <td colSpan={5} className="py-2.5 px-3 text-right print:py-1 print:px-2">
                 {filterCat ? `সর্বমোট খরচ (${filterCat}):` : "সর্বমোট খরচ:"}
               </td>
-              <td className="py-2.5 px-3 text-right text-red-700 print:text-black font-extrabold text-sm">
+              <td className="py-2.5 px-3 text-right text-red-700 print:text-black font-extrabold text-sm print:text-xs print:py-1 print:px-2">
                 {formatBnCurrency(totalExpenseAmount)}
               </td>
-              {role !== "PARTNER" && <td className="no-print"></td>}
+              {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
             </tr>
           </tfoot>
         </table>
