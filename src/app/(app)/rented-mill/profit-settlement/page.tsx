@@ -46,7 +46,7 @@ export default async function ProfitSettlementPage({
     prisma.rentedMillPaddyReceipt.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
         totalBillAmount: { gt: 0 },
       },
@@ -55,7 +55,7 @@ export default async function ProfitSettlementPage({
     prisma.rentedMillBill.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
       },
       select: { id: true, totalAmount: true },
@@ -63,7 +63,7 @@ export default async function ProfitSettlementPage({
     prisma.rentedMillByproductSale.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
       },
       select: { id: true, totalAmount: true },
@@ -71,7 +71,7 @@ export default async function ProfitSettlementPage({
     prisma.rentedMillExpense.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
       },
       select: { id: true, category: true, amount: true },
@@ -85,7 +85,7 @@ export default async function ProfitSettlementPage({
     prisma.rentedMillFundTransaction.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         partyType: { in: ["OWNER_1", "OWNER_2"] },
       },
       select: { partyType: true, transactionType: true, amount: true },

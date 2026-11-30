@@ -37,10 +37,10 @@ export default async function RentedMillPartyLedgerPage({
   const allParties = await prisma.rentedMillParty.findMany({
     orderBy: { name: "asc" },
     include: {
-      bills: { where: { status: "APPROVED" }, orderBy: { date: "asc" } },
-      payments: { where: { status: "APPROVED" }, orderBy: { date: "asc" } },
-      paddyReceipts: { where: { status: "APPROVED" }, orderBy: { date: "asc" } },
-      dryerMillings: { where: { status: "APPROVED" }, orderBy: { date: "asc" } },
+      bills: { where: { status: { in: ["APPROVED", "PENDING"] } }, orderBy: { date: "asc" } },
+      payments: { where: { status: { in: ["APPROVED", "PENDING"] } }, orderBy: { date: "asc" } },
+      paddyReceipts: { where: { status: { in: ["APPROVED", "PENDING"] } }, orderBy: { date: "asc" } },
+      dryerMillings: { where: { status: { in: ["APPROVED", "PENDING"] } }, orderBy: { date: "asc" } },
     },
   });
 

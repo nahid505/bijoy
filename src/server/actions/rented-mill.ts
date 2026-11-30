@@ -465,7 +465,7 @@ export async function createMillingBillAction(formData: FormData) {
     status,
     message:
       status === "PENDING"
-        ? `বিল নং ${billNo} সংরক্ষিত হয়েছে এবং সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায় রয়েছে।`
+        ? `বিল নং ${billNo} তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায় রয়েছে।`
         : `বিল নং ${billNo} সফলভাবে তৈরি ও অনুমোদিত হয়েছে।`,
   };
 }
@@ -592,7 +592,7 @@ export async function createByproductSaleAction(formData: FormData) {
     status,
     message:
       status === "PENDING"
-        ? `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) সংরক্ষিত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+        ? `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
         : `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
   };
 }
@@ -716,7 +716,7 @@ export async function createRentedMillExpenseAction(formData: FormData) {
     status,
     message:
       status === "PENDING"
-        ? `খরচ এন্ট্রি (${expenseNo}) সংরক্ষিত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে। ড্যাশবোর্ডের "অনুমোদনের অপেক্ষায়" তালিকা থেকে মালিক অনুমোদন দিলে চূড়ান্ত তালিকায় যোগ হবে।`
+        ? `খরচ এন্ট্রি (${expenseNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
         : `খরচ এন্ট্রি (${expenseNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
   };
 }
@@ -825,7 +825,7 @@ export async function createPartyPaymentAction(formData: FormData) {
     status,
     message:
       status === "PENDING"
-        ? `টাকা গ্রহণ রশিদ (${receiptNo}) সংরক্ষিত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+        ? `টাকা গ্রহণ রশিদ (${receiptNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
         : `টাকা গ্রহণ রশিদ (${receiptNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
   };
 }
@@ -970,7 +970,7 @@ export async function createPaddyReceiptAction(formData: FormData) {
     status,
     message:
       status === "PENDING"
-        ? `ধান প্রাপ্তি রশিদ (${receiptNo}) সংরক্ষিত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+        ? `ধান প্রাপ্তি রশিদ (${receiptNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
         : `ধান প্রাপ্তি রশিদ (${receiptNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
   };
 }
@@ -1103,7 +1103,7 @@ export async function createDryerMillingAction(formData: FormData) {
     status,
     message:
       status === "PENDING"
-        ? `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) সংরক্ষিত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+        ? `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
         : `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
   };
 }
@@ -1203,7 +1203,7 @@ export async function approveRentedMillEntryAction({
   }
 
   revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: "এন্ট্রিটি সফলভাবে অনুমোদন করা হয়েছে এবং মূল হিসেবে যুক্ত হয়েছে।" };
+  return { ok: true, message: "এন্ট্রিটি সফলভাবে অনুমোদন করা হয়েছে।" };
 }
 
 export async function rejectRentedMillEntryAction({
@@ -1263,12 +1263,12 @@ export async function createSettlementAction(formData: FormData) {
 
   const settings = await getRentedMillSettings();
 
-  // Fetch approved & unsettled transactions in range
+  // Fetch unsettled transactions in range (APPROVED and PENDING)
   const [paddyReceipts, bills, byproductSales, expenses] = await Promise.all([
     prisma.rentedMillPaddyReceipt.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
         totalBillAmount: { gt: 0 },
       },
@@ -1277,7 +1277,7 @@ export async function createSettlementAction(formData: FormData) {
     prisma.rentedMillBill.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
       },
       select: { id: true, totalAmount: true },
@@ -1285,7 +1285,7 @@ export async function createSettlementAction(formData: FormData) {
     prisma.rentedMillByproductSale.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
       },
       select: { id: true, totalAmount: true },
@@ -1293,7 +1293,7 @@ export async function createSettlementAction(formData: FormData) {
     prisma.rentedMillExpense.findMany({
       where: {
         date: { gte: fromDate, lte: toDate },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         isSettled: false,
       },
       select: { id: true, category: true, amount: true },
@@ -1302,7 +1302,7 @@ export async function createSettlementAction(formData: FormData) {
 
   const totalEntries = paddyReceipts.length + bills.length + byproductSales.length + expenses.length;
   if (totalEntries === 0) {
-    throw new Error("নির্বাচিত তারিখের মধ্যে নিষ্পত্তির মতো কোনো অনুমোদিত অনিষ্পত্তিকৃত লেনদেন পাওয়া যায়নি।");
+    throw new Error("নির্বাচিত তারিখের মধ্যে নিষ্পত্তির মতো কোনো অনিষ্পত্তিকৃত লেনদেন পাওয়া যায়নি।");
   }
 
   const totalMillingIncome =
@@ -1360,28 +1360,28 @@ export async function createSettlementAction(formData: FormData) {
     if (paddyReceipts.length > 0) {
       await tx.rentedMillPaddyReceipt.updateMany({
         where: { id: { in: paddyReceipts.map((r) => r.id) } },
-        data: { settlementId: s.id, isSettled: true },
+        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
       });
     }
 
     if (bills.length > 0) {
       await tx.rentedMillBill.updateMany({
         where: { id: { in: bills.map((b) => b.id) } },
-        data: { settlementId: s.id, isSettled: true },
+        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
       });
     }
 
     if (byproductSales.length > 0) {
       await tx.rentedMillByproductSale.updateMany({
         where: { id: { in: byproductSales.map((s) => s.id) } },
-        data: { settlementId: s.id, isSettled: true },
+        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
       });
     }
 
     if (expenses.length > 0) {
       await tx.rentedMillExpense.updateMany({
         where: { id: { in: expenses.map((e) => e.id) } },
-        data: { settlementId: s.id, isSettled: true },
+        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
       });
     }
 
@@ -1438,7 +1438,7 @@ export async function recomputeBankBalance(bankAccountId: string) {
   if (!bank) return 0;
 
   const txs = await prisma.rentedMillFundTransaction.findMany({
-    where: { bankAccountId, status: "APPROVED" },
+    where: { bankAccountId, status: { in: ["APPROVED", "PENDING"] } },
     select: { partyType: true, transactionType: true, medium: true, amount: true },
   });
 
@@ -1591,7 +1591,7 @@ export async function createFundTransactionAction(formData: FormData) {
     },
   });
 
-  if (status === "APPROVED" && bankAccountId) {
+  if (bankAccountId) {
     await recomputeBankBalance(bankAccountId);
   }
 
@@ -1601,7 +1601,7 @@ export async function createFundTransactionAction(formData: FormData) {
     message:
       status === "APPROVED"
         ? "তহবিল লেনদেন সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।"
-        : "তহবিল লেনদেন সফলভাবে জমা হয়েছে, মালিকের অনুমোদনের অপেক্ষায় রয়েছে।",
+        : `তহবিল লেনদেন (${tx.transactionNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`,
     tx,
   };
 }
@@ -1643,7 +1643,7 @@ export async function updateFundTransactionAction(formData: FormData) {
     },
   });
 
-  if (tx.status === "APPROVED") {
+  if (tx.status !== "REJECTED") {
     if (oldBankAccountId) await recomputeBankBalance(oldBankAccountId);
     if (bankAccountId && bankAccountId !== oldBankAccountId) await recomputeBankBalance(bankAccountId);
   }
@@ -1659,11 +1659,11 @@ export async function deleteFundTransactionAction(id: string) {
   await checkEditOrDeleteAccess(tx.status);
 
   const bankAccountId = tx.bankAccountId;
-  const wasApproved = tx.status === "APPROVED";
+  const wasIncluded = tx.status !== "REJECTED";
 
   await prisma.rentedMillFundTransaction.delete({ where: { id } });
 
-  if (wasApproved && bankAccountId) {
+  if (wasIncluded && bankAccountId) {
     await recomputeBankBalance(bankAccountId);
   }
 

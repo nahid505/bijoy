@@ -38,12 +38,12 @@ export default async function PartyLedgerPage({
   const party = await prisma.rentedMillParty.findUnique({
     where: { id },
     include: {
-      bills: { orderBy: { date: "asc" } },
+      bills: { where: { status: { in: ["APPROVED", "PENDING"] } }, orderBy: { date: "asc" } },
       paddyReceipts: {
-        where: { status: "APPROVED", totalBillAmount: { gt: 0 } },
+        where: { status: { in: ["APPROVED", "PENDING"] }, totalBillAmount: { gt: 0 } },
         orderBy: { date: "asc" },
       },
-      payments: { orderBy: { date: "asc" } },
+      payments: { where: { status: { in: ["APPROVED", "PENDING"] } }, orderBy: { date: "asc" } },
     },
   });
 

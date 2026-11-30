@@ -69,7 +69,7 @@ export default async function ExpenseDetailsReportPage({
   const whereClause: any = {
     ...(dateFilter ? { date: dateFilter } : {}),
     ...(filterCat ? { category: filterCat } : {}),
-    status: "APPROVED",
+    status: { in: ["APPROVED", "PENDING"] },
   };
 
   const expenses = await prisma.rentedMillExpense.findMany({

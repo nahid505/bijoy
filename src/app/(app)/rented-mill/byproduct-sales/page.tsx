@@ -33,7 +33,7 @@ export default async function ByproductSalesPage({
   const sales = await prisma.rentedMillByproductSale.findMany({
     where: {
       AND: [
-        { status: "APPROVED" },
+        { status: { in: ["APPROVED", "PENDING"] } },
         filterType ? { productType: filterType } : {},
         q
           ? {
@@ -163,7 +163,14 @@ export default async function ByproductSalesPage({
                 {sales.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/80">
                     <td className="py-2.5 px-3 font-bold text-brand-700">
-                      {s.invoiceNo}
+                      <div className="flex items-center gap-1.5">
+                        <span>{s.invoiceNo}</span>
+                        {s.status === "PENDING" && (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                            ⏳ অপেক্ষমান
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-slate-500">
                       {getBengaliDateLabel(s.date)}

@@ -60,25 +60,25 @@ export default async function DailyCashReportPage({
     parties,
   ] = await Promise.all([
     prisma.rentedMillBill.aggregate({
-      where: { date: { lt: dayStart }, status: "APPROVED" },
+      where: { date: { lt: dayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { paidAmount: true },
     }),
     prisma.rentedMillPayment.aggregate({
-      where: { date: { lt: dayStart }, status: "APPROVED" },
+      where: { date: { lt: dayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { amount: true },
     }),
     prisma.rentedMillByproductSale.aggregate({
-      where: { date: { lt: dayStart }, status: "APPROVED" },
+      where: { date: { lt: dayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { paidAmount: true },
     }),
     prisma.rentedMillExpense.aggregate({
-      where: { date: { lt: dayStart }, status: "APPROVED" },
+      where: { date: { lt: dayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { amount: true },
     }),
     prisma.rentedMillFundTransaction.aggregate({
       where: {
         date: { lt: dayStart },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         medium: "CASH",
         OR: [
           { partyType: "BANK", transactionType: "WITHDRAW" },
@@ -90,7 +90,7 @@ export default async function DailyCashReportPage({
     prisma.rentedMillFundTransaction.aggregate({
       where: {
         date: { lt: dayStart },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         medium: "CASH",
         OR: [
           { partyType: "BANK", transactionType: "DEPOSIT" },
@@ -101,27 +101,27 @@ export default async function DailyCashReportPage({
     }),
     // Current day data
     prisma.rentedMillExpense.findMany({
-      where: { date: { gte: dayStart, lte: dayEnd }, status: "APPROVED" },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { in: ["APPROVED", "PENDING"] } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.rentedMillBill.findMany({
-      where: { date: { gte: dayStart, lte: dayEnd }, status: "APPROVED" },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { in: ["APPROVED", "PENDING"] } },
       include: { party: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.rentedMillPayment.findMany({
-      where: { date: { gte: dayStart, lte: dayEnd }, status: "APPROVED" },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { in: ["APPROVED", "PENDING"] } },
       include: { party: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.rentedMillByproductSale.findMany({
-      where: { date: { gte: dayStart, lte: dayEnd }, status: "APPROVED" },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { in: ["APPROVED", "PENDING"] } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.rentedMillFundTransaction.findMany({
       where: {
         date: { gte: dayStart, lte: dayEnd },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         medium: "CASH",
       },
       include: { bankAccount: true },

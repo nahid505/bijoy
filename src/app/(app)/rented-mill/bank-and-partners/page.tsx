@@ -93,11 +93,11 @@ export default async function BankAndPartnersPage({
     createdAt: b.createdAt,
   }));
 
-  // Fetch fund transactions in date range (only APPROVED)
+  // Fetch fund transactions in date range (APPROVED and PENDING)
   const txsRaw = await prisma.rentedMillFundTransaction.findMany({
     where: {
       ...(dateFilter ? { date: dateFilter } : {}),
-      status: "APPROVED",
+      status: { in: ["APPROVED", "PENDING"] },
     },
     include: {
       bankAccount: {

@@ -60,15 +60,15 @@ export default async function MillingBillsPage({
       orderBy: { name: "asc" },
       include: {
         bills: {
-          where: { status: "APPROVED" },
+          where: { status: { in: ["APPROVED", "PENDING"] } },
           select: { totalAmount: true, paidAmount: true, dueAmount: true },
         },
         paddyReceipts: {
-          where: { status: "APPROVED" },
+          where: { status: { in: ["APPROVED", "PENDING"] } },
           select: { totalBillAmount: true, bagsCount: true, standardBags75kg: true },
         },
         payments: {
-          where: { status: "APPROVED" },
+          where: { status: { in: ["APPROVED", "PENDING"] } },
           select: { amount: true },
         },
       },
@@ -77,7 +77,7 @@ export default async function MillingBillsPage({
       where: {
         AND: [
           filterPartyId ? { partyId: filterPartyId } : {},
-          { status: "APPROVED" },
+          { status: { in: ["APPROVED", "PENDING"] } },
           q
             ? {
                 OR: [
@@ -96,7 +96,7 @@ export default async function MillingBillsPage({
       where: {
         AND: [
           filterPartyId ? { partyId: filterPartyId } : {},
-          { status: "APPROVED" },
+          { status: { in: ["APPROVED", "PENDING"] } },
           { totalBillAmount: { gt: 0 } },
           q
             ? {
@@ -295,7 +295,14 @@ export default async function MillingBillsPage({
                 {unifiedBills.map((b) => (
                   <tr key={`${b.source}-${b.id}`} className="hover:bg-slate-50/80">
                     <td className="py-2.5 px-3 font-mono font-bold text-brand-700">
-                      {b.billNo}
+                      <div className="flex items-center gap-1.5">
+                        <span>{b.billNo}</span>
+                        {b.status === "PENDING" && (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                            ⏳ অপেক্ষমান
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3">
                       {b.source === "AUTO_PADDY_RECEIPT" ? (

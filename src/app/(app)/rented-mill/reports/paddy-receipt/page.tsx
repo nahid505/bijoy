@@ -38,7 +38,7 @@ export default async function PaddyReceiptReportPage({
 
   const [receipts, parties] = await Promise.all([
     prisma.rentedMillPaddyReceipt.findMany({
-      where: { date: { gte: dayStart, lte: dayEnd }, status: "APPROVED" },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { in: ["APPROVED", "PENDING"] } },
       include: { party: true },
       orderBy: { createdAt: "asc" },
     }),

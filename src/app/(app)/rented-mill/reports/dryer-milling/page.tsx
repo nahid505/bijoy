@@ -40,14 +40,14 @@ export default async function DryerMillingReportPage({
   // Fetch entries on the selected date
   const [entries, allParties] = await Promise.all([
     prisma.rentedMillDryerMilling.findMany({
-      where: { date: { gte: dayStart, lte: dayEnd }, status: "APPROVED" },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { in: ["APPROVED", "PENDING"] } },
       include: { party: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.rentedMillParty.findMany({
       include: {
-        paddyReceipts: { where: { status: "APPROVED" }, select: { standardBags75kg: true } },
-        dryerMillings: { where: { status: "APPROVED" }, select: { usedBags: true } },
+        paddyReceipts: { where: { status: { in: ["APPROVED", "PENDING"] } }, select: { standardBags75kg: true } },
+        dryerMillings: { where: { status: { in: ["APPROVED", "PENDING"] } }, select: { usedBags: true } },
       },
       orderBy: { name: "asc" },
     }),

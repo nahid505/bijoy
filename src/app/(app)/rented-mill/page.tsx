@@ -63,16 +63,16 @@ export default async function RentedMillDashboardPage({
 
   const whereDateApproved = {
     ...(dateFilter ? { date: dateFilter } : {}),
-    status: "APPROVED",
+    status: { in: ["APPROVED", "PENDING"] },
   };
 
-  // 1. Queries for selected date range (only approved for 50:50 settlement)
+  // 1. Queries for selected date range (both approved and pending for immediate inclusion)
   // 2. Today's metrics for quick action cards
   // 3. Pending approvals list
   // 4. Party list for dropdowns
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-  const todayWhere = { date: { gte: todayStart, lte: todayEnd }, status: "APPROVED" };
+  const todayWhere = { date: { gte: todayStart, lte: todayEnd }, status: { in: ["APPROVED", "PENDING"] } };
 
   const [
     bills,
@@ -207,19 +207,19 @@ export default async function RentedMillDashboardPage({
     }),
     // Prior aggregates for opening cash balance calculation
     prisma.rentedMillBill.aggregate({
-      where: { date: { lt: todayStart }, status: "APPROVED" },
+      where: { date: { lt: todayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { paidAmount: true },
     }),
     prisma.rentedMillPayment.aggregate({
-      where: { date: { lt: todayStart }, status: "APPROVED" },
+      where: { date: { lt: todayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { amount: true },
     }),
     prisma.rentedMillByproductSale.aggregate({
-      where: { date: { lt: todayStart }, status: "APPROVED" },
+      where: { date: { lt: todayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { paidAmount: true },
     }),
     prisma.rentedMillExpense.aggregate({
-      where: { date: { lt: todayStart }, status: "APPROVED" },
+      where: { date: { lt: todayStart }, status: { in: ["APPROVED", "PENDING"] } },
       _sum: { amount: true },
     }),
     // Bank & Fund queries
@@ -228,7 +228,7 @@ export default async function RentedMillDashboardPage({
       orderBy: { createdAt: "asc" },
     }),
     prisma.rentedMillFundTransaction.findMany({
-      where: { status: "APPROVED" },
+      where: { status: { in: ["APPROVED", "PENDING"] } },
       select: { partyType: true, transactionType: true, medium: true, amount: true },
     }),
     prisma.rentedMillFundTransaction.findMany({
@@ -239,7 +239,7 @@ export default async function RentedMillDashboardPage({
     prisma.rentedMillFundTransaction.aggregate({
       where: {
         date: { lt: todayStart },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         medium: "CASH",
         OR: [
           { partyType: "BANK", transactionType: "WITHDRAW" },
@@ -251,7 +251,7 @@ export default async function RentedMillDashboardPage({
     prisma.rentedMillFundTransaction.aggregate({
       where: {
         date: { lt: todayStart },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         medium: "CASH",
         OR: [
           { partyType: "BANK", transactionType: "DEPOSIT" },
@@ -263,7 +263,7 @@ export default async function RentedMillDashboardPage({
     prisma.rentedMillFundTransaction.findMany({
       where: {
         date: { gte: todayStart, lte: todayEnd },
-        status: "APPROVED",
+        status: { in: ["APPROVED", "PENDING"] },
         medium: "CASH",
       },
       select: { partyType: true, transactionType: true, amount: true },

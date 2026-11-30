@@ -37,7 +37,7 @@ export default async function RentedMillExpensesPage({
     prisma.rentedMillExpense.findMany({
       where: {
         AND: [
-          { status: "APPROVED" },
+          { status: { in: ["APPROVED", "PENDING"] } },
           filterCat ? { category: filterCat } : {},
           q
             ? {
@@ -190,7 +190,7 @@ export default async function RentedMillExpensesPage({
             </Link>
           </div>
           <p className="mt-1 text-[11px] text-amber-800">
-            💡 হিসাবরক্ষকের দেওয়া খরচগুলো সুপার অ্যাডমিন / নাহিদ হাসান অনুমোদন দেওয়ার পর নিচের চূড়ান্ত তালিকায় যুক্ত হবে।
+            💡 হিসাবরক্ষকের দেওয়া খরচ তাৎক্ষণিক হিসাবে যুক্ত হয়েছে এবং সুপার অ্যাডমিন / নাহিদ হাসানের পর্যবেক্ষণের অপেক্ষায় রয়েছে।
           </p>
 
           <div className="mt-3 overflow-x-auto">
@@ -254,7 +254,7 @@ export default async function RentedMillExpensesPage({
       <div className="rounded-xl border border-rule bg-white shadow-2xs overflow-hidden">
         <div className="border-b border-rule bg-slate-50/70 px-4 py-3 flex items-center justify-between">
           <h2 className="text-sm font-bold text-ink-900">
-            অনুমোদিত খরচের তালিকা ({toBn(expenses.length)} টি) · সর্বমোট ব্যয়:{" "}
+            খরচের তালিকা ({toBn(expenses.length)} টি) · সর্বমোট ব্যয়:{" "}
             <span className="text-red-700 font-extrabold">{formatBnCurrency(totalExpenseAmount)}</span>
           </h2>
         </div>
@@ -283,7 +283,14 @@ export default async function RentedMillExpensesPage({
                 {expenses.map((x) => (
                   <tr key={x.id} className="hover:bg-slate-50/80">
                     <td className="py-2.5 px-3 font-bold text-brand-700">
-                      {x.expenseNo}
+                      <div className="flex items-center gap-1.5">
+                        <span>{x.expenseNo}</span>
+                        {x.status === "PENDING" && (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                            ⏳ অপেক্ষমান
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-slate-500">
                       {getBengaliDateLabel(x.date)}
