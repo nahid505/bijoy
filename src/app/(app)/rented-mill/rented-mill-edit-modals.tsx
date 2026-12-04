@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -376,14 +377,9 @@ function EditPaddyReceiptForm({
                 <label className="block text-[11px] font-semibold text-ink-700 mb-0.5">
                   চটের বস্তা
                 </label>
-                <input
-                  type="number"
+                <NumericField
                   min="0"
-                  step="1"
-                  value={juteBags}
-                  onChange={(e) =>
-                    setJuteBags(e.target.value === "" ? "" : parseInt(e.target.value, 10) || 0)
-                  }
+                  value={juteBags} onValueChange={(v) => setJuteBags(v === "" ? "" : Math.trunc(v))}
                   className="input w-full text-xs text-right font-bold"
                 />
               </div>
@@ -392,14 +388,9 @@ function EditPaddyReceiptForm({
                 <label className="block text-[11px] font-semibold text-ink-700 mb-0.5">
                   প্লাস্টিক বস্তা
                 </label>
-                <input
-                  type="number"
+                <NumericField
                   min="0"
-                  step="1"
-                  value={plasticBags}
-                  onChange={(e) =>
-                    setPlasticBags(e.target.value === "" ? "" : parseInt(e.target.value, 10) || 0)
-                  }
+                  value={plasticBags} onValueChange={(v) => setPlasticBags(v === "" ? "" : Math.trunc(v))}
                   className="input w-full text-xs text-right font-bold"
                 />
               </div>
@@ -419,14 +410,9 @@ function EditPaddyReceiptForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 মোট SKL ওজন (কেজি) *
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={sklWeight}
-                onChange={(e) =>
-                  setSklWeight(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={sklWeight} onValueChange={setSklWeight}
                 className="input w-full text-xs text-right font-black text-ink-900"
                 required
               />
@@ -436,14 +422,9 @@ function EditPaddyReceiptForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 ধলতা বাদ (কেজি)
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={manualDhalta}
-                onChange={(e) =>
-                  setManualDhalta(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={manualDhalta} onValueChange={setManualDhalta}
                 className="input w-full text-xs text-right text-amber-900 font-bold"
               />
             </div>
@@ -452,16 +433,9 @@ function EditPaddyReceiptForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 রেট (টাকা/৭৫-কেজি)
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={ratePerStandardBag}
-                onChange={(e) =>
-                  setRatePerStandardBag(
-                    e.target.value === "" ? "" : parseFloat(e.target.value) || 0
-                  )
-                }
+                value={ratePerStandardBag} onValueChange={setRatePerStandardBag}
                 className="input w-full text-xs text-right font-bold"
               />
             </div>
@@ -722,14 +696,9 @@ function EditDryerMillingForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 ব্যবহৃত বস্তা (৭৫-কেজি) *
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={usedBags}
-                onChange={(e) =>
-                  setUsedBags(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={usedBags} onValueChange={setUsedBags}
                 className="input w-full text-xs text-right font-bold"
                 required
               />
@@ -739,14 +708,9 @@ function EditDryerMillingForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 ছাটাইকৃত ওজন (কেজি)
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={milledKg}
-                onChange={(e) =>
-                  setMilledKg(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={milledKg} onValueChange={setMilledKg}
                 className="input w-full text-xs text-right font-bold"
               />
             </div>
@@ -968,14 +932,9 @@ function EditPaymentForm({
             <label className="block text-xs font-bold text-ink-800 mb-1">
               টাকার পরিমাণ (টাকা) *
             </label>
-            <input
-              type="number"
+            <NumericField
               min="1"
-              step="any"
-              value={amount}
-              onChange={(e) =>
-                setAmount(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-              }
+              value={amount} onValueChange={setAmount}
               className="input w-full text-xs font-black text-emerald-800 text-right"
               required
             />
@@ -1175,14 +1134,9 @@ function EditExpenseForm({
             <label className="block text-xs font-bold text-ink-800 mb-1">
               খরচের পরিমাণ (টাকা) *
             </label>
-            <input
-              type="number"
+            <NumericField
               min="1"
-              step="any"
-              value={amount}
-              onChange={(e) =>
-                setAmount(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-              }
+              value={amount} onValueChange={setAmount}
               className="input w-full text-xs font-black text-rose-700 text-right"
               required
             />
@@ -1429,14 +1383,9 @@ function EditMillingBillForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 ধনের পরিমাণ ({unit}) *
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0.1"
-                step="any"
-                value={paddyQuantity}
-                onChange={(e) =>
-                  setPaddyQuantity(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={paddyQuantity} onValueChange={setPaddyQuantity}
                 className="input w-full text-xs text-right font-bold"
                 required
               />
@@ -1446,14 +1395,9 @@ function EditMillingBillForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 ছাটাই রেট (টাকা) *
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="1"
-                step="any"
-                value={millingRate}
-                onChange={(e) =>
-                  setMillingRate(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={millingRate} onValueChange={setMillingRate}
                 className="input w-full text-xs text-right font-bold"
                 required
               />
@@ -1465,14 +1409,9 @@ function EditMillingBillForm({
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 নগদ আদায় / জমা (টাকা)
               </label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={paidAmount}
-                onChange={(e) =>
-                  setPaidAmount(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={paidAmount} onValueChange={setPaidAmount}
                 className="input w-full text-xs text-right text-emerald-700 font-bold"
               />
             </div>
@@ -1723,14 +1662,9 @@ function EditByproductSaleForm({
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="block text-xs font-bold text-ink-800 mb-1">পরিমাণ *</label>
-              <input
-                type="number"
+              <NumericField
                 min="0.1"
-                step="any"
-                value={quantity}
-                onChange={(e) =>
-                  setQuantity(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={quantity} onValueChange={setQuantity}
                 className="input w-full text-xs text-right font-bold"
                 required
               />
@@ -1751,14 +1685,9 @@ function EditByproductSaleForm({
 
             <div>
               <label className="block text-xs font-bold text-ink-800 mb-1">দর (টাকা) *</label>
-              <input
-                type="number"
+              <NumericField
                 min="0.1"
-                step="any"
-                value={rate}
-                onChange={(e) =>
-                  setRate(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={rate} onValueChange={setRate}
                 className="input w-full text-xs text-right font-bold"
                 required
               />
@@ -1768,14 +1697,9 @@ function EditByproductSaleForm({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-ink-800 mb-1">প্রাপ্ত টাকা</label>
-              <input
-                type="number"
+              <NumericField
                 min="0"
-                step="any"
-                value={paidAmount}
-                onChange={(e) =>
-                  setPaidAmount(e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
-                }
+                value={paidAmount} onValueChange={setPaidAmount}
                 className="input w-full text-xs text-right text-emerald-700 font-bold"
               />
             </div>

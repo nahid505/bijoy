@@ -214,9 +214,8 @@ export function RentedMillSettingsClient({
                 মাসিক মিল ভাড়া (টাকা) <span className="text-red-500">*</span>
               </label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-numeric
                 name="monthlyRent"
-                step="any"
                 required
                 defaultValue={settings.monthlyRent}
                 className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900"
@@ -278,9 +277,8 @@ export function RentedMillSettingsClient({
                     অংশীদার ১ শেয়ার (%)
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-numeric
                     name="partner1Share"
-                    step="any"
                     required
                     defaultValue={settings.partner1Share}
                     className="w-full rounded-md border border-rule bg-white px-3 py-1.5 text-xs font-bold text-brand-800"
@@ -307,9 +305,8 @@ export function RentedMillSettingsClient({
                     অংশীদার ২ শেয়ার (%)
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-numeric
                     name="partner2Share"
-                    step="any"
                     required
                     defaultValue={settings.partner2Share}
                     className="w-full rounded-md border border-rule bg-white px-3 py-1.5 text-xs font-bold text-emerald-800"

@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPartyPaymentAction } from "@/server/actions/rented-mill";
@@ -255,13 +256,10 @@ export function PartyLedgerClient({
 
               <div>
                 <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
-                <input
-                  type="number"
+                <NumericField
                   min="1"
-                  step="any"
                   placeholder="যেমন: ৫০০০"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                  value={amount} onValueChange={setAmount}
                   className="input w-full font-bold text-emerald-800 text-base"
                   required
                 />

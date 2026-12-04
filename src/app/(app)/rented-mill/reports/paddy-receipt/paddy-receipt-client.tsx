@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPaddyReceiptAction, deletePaddyReceiptAction } from "@/server/actions/rented-mill";
@@ -277,14 +278,10 @@ export function PaddyReceiptClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     চটের বস্তা (১.৫ কেজি ধলতা)
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
                     placeholder="যেমন: ৫০"
-                    value={juteBags}
-                    onChange={(e) =>
-                      setJuteBags(e.target.value === "" ? "" : parseInt(e.target.value, 10))
-                    }
+                    value={juteBags} onValueChange={(v) => setJuteBags(v === "" ? "" : Math.trunc(v))}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900"
                   />
                 </div>
@@ -292,14 +289,10 @@ export function PaddyReceiptClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     প্লাস্টিক বস্তা (০.৫ কেজি ধলতা)
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
                     placeholder="যেমন: ৫০"
-                    value={plasticBags}
-                    onChange={(e) =>
-                      setPlasticBags(e.target.value === "" ? "" : parseInt(e.target.value, 10))
-                    }
+                    value={plasticBags} onValueChange={(v) => setPlasticBags(v === "" ? "" : Math.trunc(v))}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900"
                   />
                 </div>
@@ -321,16 +314,11 @@ export function PaddyReceiptClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     মোট SKL স্কেল ওজন (কেজি) <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="1"
-                    step="any"
                     required
                     placeholder="যেমন: ৩৭৫০"
-                    value={grossSkl}
-                    onChange={(e) =>
-                      setGrossSkl(e.target.value === "" ? "" : parseFloat(e.target.value))
-                    }
+                    value={grossSkl} onValueChange={setGrossSkl}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-black text-blue-800 text-base"
                   />
                 </div>
@@ -338,15 +326,10 @@ export function PaddyReceiptClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     ধলতা কর্তন (কেজি)
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
-                    step="any"
                     placeholder={`ডিফল্ট: ${autoDhaltaKg}`}
-                    value={manualDhalta}
-                    onChange={(e) =>
-                      setManualDhalta(e.target.value === "" ? "" : parseFloat(e.target.value))
-                    }
+                    value={manualDhalta} onValueChange={setManualDhalta}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-semibold text-amber-900"
                   />
                 </div>
@@ -377,16 +360,11 @@ export function PaddyReceiptClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     ৭৫-কেজি বস্তার দর (টাকা) <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="1"
-                    step="any"
                     required
                     placeholder="যেমন: ১০০"
-                    value={ratePerStandardBag}
-                    onChange={(e) =>
-                      setRatePerStandardBag(e.target.value === "" ? "" : parseFloat(e.target.value))
-                    }
+                    value={ratePerStandardBag} onValueChange={setRatePerStandardBag}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold"
                   />
                 </div>

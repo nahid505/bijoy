@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createByproductSaleAction } from "@/server/actions/rented-mill";
@@ -175,13 +176,10 @@ export function ByproductSaleClient({ role }: { role?: RentedMillRole }) {
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     পরিমাণ <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
-                    step="any"
+                  <NumericField
                     required
                     placeholder="যেমন: ৫০০"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={quantity} onValueChange={setQuantity}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs"
                   />
                 </div>
@@ -207,13 +205,10 @@ export function ByproductSaleClient({ role }: { role?: RentedMillRole }) {
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     দর (প্রতি {unit}) <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
-                    step="any"
+                  <NumericField
                     required
                     placeholder="যেমন: ২৮"
-                    value={rate}
-                    onChange={(e) => setRate(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={rate} onValueChange={setRate}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs"
                   />
                 </div>
@@ -236,12 +231,9 @@ export function ByproductSaleClient({ role }: { role?: RentedMillRole }) {
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     প্রাপ্ত নগদ টাকা (Paid)
                   </label>
-                  <input
-                    type="number"
-                    step="any"
+                  <NumericField
                     placeholder="টাকা লিখুন"
-                    value={paidAmount}
-                    onChange={(e) => setPaidAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={paidAmount} onValueChange={setPaidAmount}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs"
                   />
                 </div>

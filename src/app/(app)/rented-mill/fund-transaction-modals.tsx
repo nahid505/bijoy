@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -257,15 +258,10 @@ export function FundTransactionModal({
               <label className="block text-xs font-semibold text-ink-800 mb-1">
                 টাকার পরিমাণ (৳) *
               </label>
-              <input
-                type="number"
-                step="any"
+              <NumericField
                 min="1"
                 placeholder="0.00"
-                value={amount}
-                onChange={(e) =>
-                  setAmount(e.target.value === "" ? "" : Number(e.target.value))
-                }
+                value={amount} onValueChange={setAmount}
                 className="input w-full text-sm font-bold"
                 required
                 autoFocus
@@ -461,13 +457,8 @@ export function BankAccountModal({
             <label className="block text-xs font-semibold text-ink-800 mb-1">
               প্রারম্ভিক ব্যালেন্স (Opening Balance - ৳)
             </label>
-            <input
-              type="number"
-              step="any"
-              value={openingBalance}
-              onChange={(e) =>
-                setOpeningBalance(e.target.value === "" ? "" : Number(e.target.value))
-              }
+            <NumericField
+              value={openingBalance} onValueChange={setOpeningBalance}
               className="input w-full text-xs"
             />
           </div>
@@ -631,13 +622,8 @@ function EditFundTransactionInnerModal({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs font-semibold text-ink-800 mb-1">টাকার পরিমাণ (৳) *</label>
-              <input
-                type="number"
-                step="any"
-                value={amount}
-                onChange={(e) =>
-                  setAmount(e.target.value === "" ? "" : Number(e.target.value))
-                }
+              <NumericField
+                value={amount} onValueChange={setAmount}
                 className="input w-full text-xs font-bold"
                 required
               />

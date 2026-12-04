@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createRentedMillExpenseAction } from "@/server/actions/rented-mill";
@@ -215,14 +216,11 @@ export function ExpensesClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     টাকার পরিমাণ (৳) <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
-                    step="any"
+                  <NumericField
                     min="1"
                     required
                     placeholder="টাকা লিখুন"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={amount} onValueChange={setAmount}
                     className="w-full min-w-0 rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900 focus:border-brand-500 focus:outline-none"
                   />
                 </div>

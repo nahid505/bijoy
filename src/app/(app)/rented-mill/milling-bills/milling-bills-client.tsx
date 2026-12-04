@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -157,16 +158,11 @@ export function MillingBillsClient({
                 <label className="block text-xs font-semibold text-ink-800 mb-1">
                   জমার পরিমাণ (টাকা) <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="number"
-                  step="any"
+                <NumericField
                   min="1"
                   required
                   placeholder="যেমন: ৫০০০"
-                  value={paymentAmount}
-                  onChange={(e) =>
-                    setPaymentAmount(e.target.value === "" ? "" : parseFloat(e.target.value))
-                  }
+                  value={paymentAmount} onValueChange={setPaymentAmount}
                   className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900"
                 />
               </div>

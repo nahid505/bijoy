@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createDryerMillingAction, deleteDryerMillingAction } from "@/server/actions/rented-mill";
@@ -191,13 +192,10 @@ export function DryerMillingClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     ব্যবহৃত বস্তার সংখ্যা (স্ট্যান্ডার্ড) <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
-                    step="any"
+                  <NumericField
                     required
                     placeholder="যেমন: ২৫"
-                    value={usedBags}
-                    onChange={(e) => setUsedBags(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={usedBags} onValueChange={setUsedBags}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900"
                   />
                   <span className="text-[10px] text-slate-500">৭৫ কেজি হিসেবে হিসাব</span>
@@ -206,13 +204,10 @@ export function DryerMillingClient({
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     ছাটাইকৃত চাল/পণ্য (কেজি) <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
-                    step="any"
+                  <NumericField
                     required
                     placeholder="যেমন: ১২৫০"
-                    value={milledKg}
-                    onChange={(e) => setMilledKg(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={milledKg} onValueChange={setMilledKg}
                     className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-emerald-700"
                   />
                 </div>

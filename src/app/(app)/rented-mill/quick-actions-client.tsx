@@ -1,5 +1,6 @@
 "use client";
 
+import { NumericField } from "@/components/numeric-field";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -968,13 +969,10 @@ export function QuickActionsClient({
 
               <div>
                 <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
-                <input
-                  type="number"
+                <NumericField
                   min="1"
-                  step="any"
                   placeholder="যেমন: ৫০০০"
-                  value={cashAmount}
-                  onChange={(e) => setCashAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                  value={cashAmount} onValueChange={setCashAmount}
                   className="input w-full font-bold text-emerald-800 text-base"
                   required
                 />
@@ -1099,13 +1097,10 @@ export function QuickActionsClient({
                 </div>
                 <div className="min-w-0">
                   <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="1"
-                    step="any"
                     placeholder="যেমন: ২৫০০"
-                    value={expAmount}
-                    onChange={(e) => setExpAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={expAmount} onValueChange={setExpAmount}
                     className="input w-full min-w-0 font-bold text-rose-800 text-base"
                     required
                   />
@@ -1307,14 +1302,10 @@ export function QuickActionsClient({
                   <label className="mb-1 block font-semibold text-ink-700">
                     চটের বস্তা (১.৫ কেজি ধলতা)
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
                     placeholder="যেমন: ৫০"
-                    value={juteBags}
-                    onChange={(e) =>
-                      setJuteBags(e.target.value === "" ? "" : parseInt(e.target.value, 10))
-                    }
+                    value={juteBags} onValueChange={(v) => setJuteBags(v === "" ? "" : Math.trunc(v))}
                     className="input w-full font-bold text-base"
                   />
                 </div>
@@ -1322,14 +1313,10 @@ export function QuickActionsClient({
                   <label className="mb-1 block font-semibold text-ink-700">
                     প্লাস্টিক বস্তা (০.৫ কেজি ধলতা)
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
                     placeholder="যেমন: ৫০"
-                    value={plasticBags}
-                    onChange={(e) =>
-                      setPlasticBags(e.target.value === "" ? "" : parseInt(e.target.value, 10))
-                    }
+                    value={plasticBags} onValueChange={(v) => setPlasticBags(v === "" ? "" : Math.trunc(v))}
                     className="input w-full font-bold text-base"
                   />
                 </div>
@@ -1347,15 +1334,10 @@ export function QuickActionsClient({
                   <label className="mb-1 block font-semibold text-ink-700">
                     মোট SKL স্কেল ওজন (কেজি) *
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="1"
-                    step="any"
                     placeholder="যেমন: ৩৭৫০"
-                    value={grossSkl}
-                    onChange={(e) =>
-                      setGrossSkl(e.target.value === "" ? "" : parseFloat(e.target.value))
-                    }
+                    value={grossSkl} onValueChange={setGrossSkl}
                     className="input w-full font-bold text-blue-800 text-base"
                     required
                   />
@@ -1364,15 +1346,10 @@ export function QuickActionsClient({
                   <label className="mb-1 block font-semibold text-ink-700">
                     ধলতা কর্তন (কেজি)
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
-                    step="any"
                     placeholder={`ডিফল্ট: ${autoDhaltaKg}`}
-                    value={manualDhalta}
-                    onChange={(e) =>
-                      setManualDhalta(e.target.value === "" ? "" : parseFloat(e.target.value))
-                    }
+                    value={manualDhalta} onValueChange={setManualDhalta}
                     className="input w-full font-semibold text-amber-900"
                   />
                 </div>
@@ -1398,15 +1375,10 @@ export function QuickActionsClient({
                   <label className="mb-1 block font-semibold text-ink-700">
                     ৭৫-কেজি বস্তার দর (টাকা) *
                   </label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="1"
-                    step="any"
                     placeholder="যেমন: ১০০"
-                    value={ratePerStandardBag}
-                    onChange={(e) =>
-                      setRatePerStandardBag(e.target.value === "" ? "" : parseFloat(e.target.value))
-                    }
+                    value={ratePerStandardBag} onValueChange={setRatePerStandardBag}
                     className="input w-full font-bold text-base"
                     required
                   />
@@ -1561,26 +1533,20 @@ export function QuickActionsClient({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block font-semibold text-ink-700">ব্যবহৃত বস্তা (Standard) *</label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="1"
-                    step="any"
                     placeholder="যেমন: ৫০"
-                    value={dryerUsedBags}
-                    onChange={(e) => setDryerUsedBags(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={dryerUsedBags} onValueChange={setDryerUsedBags}
                     className="input w-full font-bold text-amber-900 text-base"
                     required
                   />
                 </div>
                 <div>
                   <label className="mb-1 block font-semibold text-ink-700">ছাটাইকৃত কেজি</label>
-                  <input
-                    type="number"
+                  <NumericField
                     min="0"
-                    step="any"
                     placeholder="যেমন: ২৫০০"
-                    value={dryerMilledKg}
-                    onChange={(e) => setDryerMilledKg(e.target.value === "" ? "" : parseFloat(e.target.value))}
+                    value={dryerMilledKg} onValueChange={setDryerMilledKg}
                     className="input w-full font-bold text-base"
                   />
                 </div>
