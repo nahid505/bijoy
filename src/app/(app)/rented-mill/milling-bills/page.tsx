@@ -6,7 +6,7 @@ import {
   getRentedMillSettings,
   resolveRentedMillRole,
 } from "@/lib/rented-mill";
-import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
+import { formatBnCurrency, getBengaliDateLabel, toBn, toIsoDay } from "@/lib/format";
 import {
   PrintButton,
   RentedMillTabs,
@@ -153,7 +153,7 @@ export default async function MillingBillsPage({
       notes: b.notes,
       status: b.status,
     })),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  ].sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
 
   // Metrics
   const totalBillAmount = unifiedBills.reduce((sum, b) => sum + b.totalAmount, 0);
@@ -374,7 +374,7 @@ export default async function MillingBillsPage({
                           />
                         ) : (
                           <Link
-                            href={`/rented-mill/reports/paddy-receipt?date=${new Date(b.date).toISOString().split("T")[0]}`}
+                            href={`/rented-mill/reports/paddy-receipt?date=${toIsoDay(b.date)}`}
                             title="মূল ধান প্রাপ্তি রশিদে যান"
                             className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 transition"
                           >

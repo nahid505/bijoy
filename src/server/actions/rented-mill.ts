@@ -9,6 +9,7 @@ import {
   parseExpenseCategories,
 } from "@/lib/rented-mill";
 import bcrypt from "bcryptjs";
+import { logServerError, formatServerErrorInfo } from "@/lib/server-diagnostics";
 
 // Helper to check write access
 async function checkWriteAccess() {
@@ -61,21 +62,25 @@ function extractActionError(err: unknown, fallback: string): string {
   if (isNextRedirectError(err)) {
     throw err;
   }
-  if (err && typeof err === "object") {
-    const code = (err as { code?: unknown }).code;
-    if (code === "P2002") {
-      return "ডুপ্লিকেট এন্ট্রি বা রশিদ নম্বর সংঘর্ষ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।";
-    }
-    if (code === "P2003" || code === "P2025") {
-      return "সংশ্লিষ্ট রেকর্ড বা পার্টি তথ্য পাওয়া যায়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।";
-    }
-    const msg = (err as { message?: unknown }).message;
-    if (typeof msg === "string" && msg.trim() && !msg.includes("Prisma") && !msg.includes("invocation")) {
-      return msg.trim();
-    }
+  // Always log the real cause (name, Prisma code, failing column, stack) to the server console.
+  const info = logServerError("rented-mill/action", err);
+  const msg = err && typeof err === "object" ? (err as { message?: unknown }).message : undefined;
+
+  if (info.code === "P2002") {
+    return "ডুপ্লিকেট এন্ট্রি বা রশিদ নম্বর সংঘর্ষ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।";
   }
-  console.error("[rented-mill action error]", err);
-  return fallback;
+  if (info.code === "P2003" || info.code === "P2025") {
+    return "সংশ্লিষ্ট রেকর্ড বা পার্টি তথ্য পাওয়া যায়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।";
+  }
+  // Missing table / column: the live database is behind the deployed code.
+  if (info.code === "P2021" || info.code === "P2022") {
+    return formatServerErrorInfo(info);
+  }
+  // Our own thrown validation / permission messages (Bengali) are safe to show as they are.
+  if (typeof msg === "string" && msg.trim() && !msg.includes("Prisma") && !msg.includes("invocation") && !info.code) {
+    return msg.trim();
+  }
+  return `${fallback} (কারিগরি কোড: ${[info.code, info.name, info.target].filter(Boolean).join(" / ")})`;
 }
 
 function parseSafeDate(raw: FormDataEntryValue | string | null | undefined, fallback: Date = new Date()): Date {

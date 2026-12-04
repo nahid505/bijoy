@@ -192,3 +192,18 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 };
 
 export { formatReportDateBangla } from "./utils/date-format";
+
+/** Parse a YYYY-MM-DD query value into a Date; returns undefined for empty/invalid input (never an Invalid Date). */
+export function parseDayBoundary(raw: string | null | undefined, endOfDay = false): Date | undefined {
+  const s = String(raw ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
+  const d = new Date(`${s}T${endOfDay ? "23:59:59" : "00:00:00"}`);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+/** YYYY-MM-DD for a Date/string, or the fallback when the value is empty/invalid (never throws). */
+export function toIsoDay(d: Date | string | null | undefined, fallback = ""): string {
+  if (!d) return fallback;
+  const dt = d instanceof Date ? d : new Date(d);
+  return Number.isNaN(dt.getTime()) ? fallback : dt.toISOString().split("T")[0];
+}

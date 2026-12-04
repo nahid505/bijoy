@@ -5,7 +5,7 @@ import {
   getRentedMillSettings,
   resolveRentedMillRole,
 } from "@/lib/rented-mill";
-import { toBn } from "@/lib/format";
+import { toBn, parseDayBoundary } from "@/lib/format";
 import { RentedMillTabs } from "../rented-mill-ui";
 import { BankPartnersClient } from "./bank-partners-client";
 import type {
@@ -49,8 +49,8 @@ export default async function BankAndPartnersPage({
     dateFilter = { gte: start, lte: end };
     rangeLabel = "গত মাস";
   } else if (range === "custom" && (sp.from || sp.to)) {
-    const gte = sp.from ? new Date(`${sp.from}T00:00:00`) : undefined;
-    const lte = sp.to ? new Date(`${sp.to}T23:59:59`) : undefined;
+    const gte = parseDayBoundary(sp.from);
+    const lte = parseDayBoundary(sp.to, true);
     dateFilter = { gte, lte };
     rangeLabel = `${sp.from ? toBn(sp.from) : ""} হতে ${sp.to ? toBn(sp.to) : ""}`;
   } else if (range === "all") {

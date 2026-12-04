@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { logServerError, formatServerErrorInfo, type ServerErrorInfo } from "@/lib/server-diagnostics";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireContext } from "@/server/auth";
@@ -9,7 +10,7 @@ import {
   parseDryerNames,
   parseExpenseCategories,
 } from "@/lib/rented-mill";
-import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
+import { formatBnCurrency, getBengaliDateLabel, toBn, parseDayBoundary } from "@/lib/format";
 import {
   PrintButton,
   RentedMillTabs,
@@ -52,8 +53,8 @@ export default async function RentedMillDashboardPage({
     dateFilter = { gte: start, lte: end };
     rangeLabel = "গত মাস";
   } else if (range === "custom" && (sp.from || sp.to)) {
-    const gte = sp.from ? new Date(`${sp.from}T00:00:00`) : undefined;
-    const lte = sp.to ? new Date(`${sp.to}T23:59:59`) : undefined;
+    const gte = parseDayBoundary(sp.from);
+    const lte = parseDayBoundary(sp.to, true);
     dateFilter = { gte, lte };
     rangeLabel = `${sp.from ? toBn(sp.from) : ""} হতে ${sp.to ? toBn(sp.to) : ""}`;
   } else if (range === "all") {
@@ -74,39 +75,8 @@ export default async function RentedMillDashboardPage({
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
   const todayWhere = { date: { gte: todayStart, lte: todayEnd }, status: { in: ["APPROVED", "PENDING"] } };
 
-  const [
-    bills,
-    payments,
-    byproducts,
-    expenses,
-    recentBills,
-    rangePaddyReceipts,
-    todayPayments,
-    todayBills,
-    todayByproducts,
-    todayExpensesRows,
-    todayPaddyReceipts,
-    todayDryerMillings,
-    pendingPayments,
-    pendingExpenses,
-    pendingPaddyReceipts,
-    pendingDryerMillings,
-    pendingBills,
-    pendingByproducts,
-    allParties,
-    lastSettlement,
-    priorBills,
-    priorPayments,
-    priorSales,
-    priorExpenses,
-    // Bank & Fund data
-    bankAccounts,
-    allApprovedFundTxs,
-    pendingFundTxs,
-    priorFundCashIn,
-    priorFundCashOut,
-    todayFundCashTxs,
-  ] = await Promise.all([
+  let dbFailure: ServerErrorInfo | null = null;
+  const loadedAll = await Promise.all([
     prisma.rentedMillBill.findMany({
       where: whereDateApproved,
       select: {
@@ -268,7 +238,52 @@ export default async function RentedMillDashboardPage({
       },
       select: { partyType: true, transactionType: true, amount: true },
     }),
-  ]);
+  ]).catch((err: unknown) => {
+    dbFailure = logServerError("rented-mill/page", err);
+    return null;
+  });
+  if (!loadedAll) {
+    return (
+      <div className="mx-auto mt-10 max-w-xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <p className="text-base font-bold">মিল ভাড়া ড্যাশবোর্ডের ডেটা লোড করা যায়নি</p>
+        <p className="mt-2">{dbFailure ? formatServerErrorInfo(dbFailure) : "অজানা সমস্যা।"}</p>
+        <p className="mt-2 text-xs text-red-700">পেজ রিফ্রেশ করে আবার চেষ্টা করুন। সমস্যা থাকলে অ্যাডমিনকে উপরের কারিগরি কোডসহ জানান।</p>
+      </div>
+    );
+  }
+  const [
+    bills,
+    payments,
+    byproducts,
+    expenses,
+    recentBills,
+    rangePaddyReceipts,
+    todayPayments,
+    todayBills,
+    todayByproducts,
+    todayExpensesRows,
+    todayPaddyReceipts,
+    todayDryerMillings,
+    pendingPayments,
+    pendingExpenses,
+    pendingPaddyReceipts,
+    pendingDryerMillings,
+    pendingBills,
+    pendingByproducts,
+    allParties,
+    lastSettlement,
+    priorBills,
+    priorPayments,
+    priorSales,
+    priorExpenses,
+    // Bank & Fund data
+    bankAccounts,
+    allApprovedFundTxs,
+    pendingFundTxs,
+    priorFundCashIn,
+    priorFundCashOut,
+    todayFundCashTxs,
+  ] = loadedAll;
 
   // Aggregate today's metrics
   const todayCashReceived =

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { parseDayBoundary, toIsoDay } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { requireContext } from "@/server/auth";
 import {
@@ -31,8 +32,8 @@ export default async function ProfitSettlementPage({
   const fromStr = sp.from || monthStartStr;
   const toStr = sp.to || todayStr;
 
-  const fromDate = new Date(`${fromStr}T00:00:00`);
-  const toDate = new Date(`${toStr}T23:59:59`);
+  const fromDate = parseDayBoundary(fromStr) ?? new Date(`${monthStartStr}T00:00:00`);
+  const toDate = parseDayBoundary(toStr, true) ?? new Date(`${todayStr}T23:59:59`);
 
   const [
     paddyReceipts,
@@ -169,7 +170,7 @@ export default async function ProfitSettlementPage({
   };
 
   const lastSettledDate = lastSettlement
-    ? new Date(lastSettlement.toDate).toISOString().split("T")[0]
+    ? toIsoDay(lastSettlement.toDate) || null
     : null;
 
   return (
