@@ -67,17 +67,19 @@ export function DryerManagerModal({
       if (res.ok) {
         onSaved(res.dryerNames);
         onClose();
+      } else {
+        setErrorMsg(res.message || "ডায়ার তালিকা সংরক্ষণ ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "ডায়ার তালিকা সংরক্ষণ ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "ডায়ার তালিকা সংরক্ষণ ব্যর্থ হয়েছে।");
     } finally {
       setIsSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-3 sm:p-4">
+      <div className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* Header (Fixed) */}
         <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2">

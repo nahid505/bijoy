@@ -76,9 +76,11 @@ export function PartyLedgerClient({
         setAmount("");
         setNotes("");
         router.refresh();
+      } else {
+        setErrorMsg(res.message || "পেমেন্ট সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "পেমেন্ট সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setErrorMsg(err?.message || "পেমেন্ট সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }

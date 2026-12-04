@@ -8,21 +8,28 @@ export function toBnDigits(input: string | number): string {
 
 export const toBn = toBnDigits;
 
-export function formatBnCurrency(amount: number): string {
-  const formatted = Math.round(amount).toLocaleString("bn-BD");
+export function formatBnCurrency(amount: number | string | null | undefined): string {
+  const n = Number(amount ?? 0);
+  const safe = Number.isFinite(n) ? n : 0;
+  const formatted = Math.round(safe).toLocaleString("bn-BD");
   return `৳ ${formatted}`;
 }
 
-export function getBengaliDateLabel(d: Date | string): string {
+export function getBengaliDateLabel(d: Date | string | null | undefined): string {
+  if (!d) return "—";
   try {
     const dt = typeof d === "string" ? new Date(d) : d;
+    if (!(dt instanceof Date) || Number.isNaN(dt.getTime())) {
+      return "—";
+    }
     return new Intl.DateTimeFormat("bn-BD", {
       day: "numeric",
       month: "short",
       year: "numeric",
     }).format(dt);
   } catch {
-    return String(d).split("T")[0];
+    const fallback = String(d || "").split("T")[0];
+    return fallback || "—";
   }
 }
 

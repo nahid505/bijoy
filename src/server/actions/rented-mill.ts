@@ -51,6 +51,94 @@ async function checkEditOrDeleteAccess(entryStatus?: string) {
   throw new Error("আপনার এই এন্ট্রি সম্পাদনা বা মুছার অনুমতি নেই।");
 }
 
+function isNextRedirectError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const digest = (err as { digest?: unknown }).digest;
+  return typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"));
+}
+
+function extractActionError(err: unknown, fallback: string): string {
+  if (isNextRedirectError(err)) {
+    throw err;
+  }
+  if (err && typeof err === "object") {
+    const code = (err as { code?: unknown }).code;
+    if (code === "P2002") {
+      return "ডুপ্লিকেট এন্ট্রি বা রশিদ নম্বর সংঘর্ষ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।";
+    }
+    if (code === "P2003" || code === "P2025") {
+      return "সংশ্লিষ্ট রেকর্ড বা পার্টি তথ্য পাওয়া যায়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।";
+    }
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === "string" && msg.trim() && !msg.includes("Prisma") && !msg.includes("invocation")) {
+      return msg.trim();
+    }
+  }
+  console.error("[rented-mill action error]", err);
+  return fallback;
+}
+
+function parseSafeDate(raw: FormDataEntryValue | string | null | undefined, fallback: Date = new Date()): Date {
+  const str = String(raw || "").trim();
+  if (!str) return fallback;
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(str) ? `${str}T12:00:00` : str;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return fallback;
+  return parsed;
+}
+
+function parseSafeFloat(raw: FormDataEntryValue | number | string | null | undefined, fallback = 0): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : fallback;
+  const n = parseFloat(String(raw ?? ""));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function parseSafeInt(raw: FormDataEntryValue | number | string | null | undefined, fallback = 0): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? Math.trunc(raw) : fallback;
+  const n = parseInt(String(raw ?? ""), 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function computeNextPrefixedCode(existingCodes: Array<string | null | undefined>, prefix: string, offset = 0): string {
+  let maxNum = 0;
+  for (const code of existingCodes) {
+    if (!code || typeof code !== "string") continue;
+    if (!code.startsWith(prefix)) continue;
+    const suffix = code.slice(prefix.length).trim();
+    const parsed = parseInt(suffix, 10);
+    if (Number.isFinite(parsed) && parsed > maxNum) {
+      maxNum = parsed;
+    }
+  }
+  const next = maxNum + 1 + offset;
+  return `${prefix}${String(next).padStart(4, "0")}`;
+}
+
+async function createWithUniqueCode<T>(
+  fetchExistingCodes: () => Promise<Array<string | null | undefined>>,
+  prefix: string,
+  createFn: (code: string) => Promise<T>
+): Promise<{ code: string; record: T }> {
+  const existingCodes = await fetchExistingCodes();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = computeNextPrefixedCode(existingCodes, prefix, attempt);
+    try {
+      const record = await createFn(code);
+      return { code, record };
+    } catch (err: unknown) {
+      const isUniqueErr =
+        typeof err === "object" &&
+        err !== null &&
+        (err as { code?: unknown }).code === "P2002";
+      if (isUniqueErr && attempt < 7) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("নতুন রশিদ বা ভাউচার নম্বর তৈরি করতে সমস্যা হয়েছে।");
+}
+
 // ───────────────────────────── 1. সেটিংস ও হিসাবরক্ষক ─────────────────────────────
 
 export async function saveRentedMillSettingsAction(formData: FormData) {
@@ -109,102 +197,113 @@ export async function saveRentedMillSettingsAction(formData: FormData) {
 }
 
 export async function updateDryerNamesAction(dryerNames: string[]) {
-  await checkWriteAccess();
-  const cleaned = dryerNames.map((s) => s.trim()).filter(Boolean);
-  if (cleaned.length === 0) {
-    throw new Error("কমপক্ষে একটি ডায়ারের নাম থাকতে হবে।");
-  }
-  const jsonStr = JSON.stringify(cleaned);
-  await prisma.rentedMillSettings.upsert({
-    where: { id: 1 },
-    update: { dryerNames: jsonStr },
-    create: {
-      id: 1,
-      millName: "শুভংকর অটো রাইস মিল",
-      millAddress: "দিনাজপুর",
-      millPhone: "01763921505",
-      monthlyRent: 280000,
-      partner1Name: "নাহিদ হাসান",
-      partner1Share: 50.0,
-      partner2Name: "পার্টনার",
-      partner2Share: 50.0,
-      defaultMillingRate: 100,
-      dryerNames: jsonStr,
-    },
-  });
+  try {
+    await checkWriteAccess();
+    const cleaned = dryerNames.map((s) => s.trim()).filter(Boolean);
+    if (cleaned.length === 0) {
+      return { ok: false as const, message: "কমপক্ষে একটি ডায়ারের নাম থাকতে হবে।" };
+    }
+    const jsonStr = JSON.stringify(cleaned);
+    await prisma.rentedMillSettings.upsert({
+      where: { id: 1 },
+      update: { dryerNames: jsonStr },
+      create: {
+        id: 1,
+        millName: "শুভংকর অটো রাইস মিল",
+        millAddress: "দিনাজপুর",
+        millPhone: "01763921505",
+        monthlyRent: 280000,
+        partner1Name: "নাহিদ হাসান",
+        partner1Share: 50.0,
+        partner2Name: "পার্টনার",
+        partner2Share: 50.0,
+        defaultMillingRate: 100,
+        dryerNames: jsonStr,
+      },
+    });
 
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, dryerNames: cleaned, message: "ডায়ার তালিকা সফলভাবে আপডেট হয়েছে।" };
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, dryerNames: cleaned, message: "ডায়ার তালিকা সফলভাবে আপডেট হয়েছে।" };
+  } catch (err) {
+    return { ok: false as const, message: extractActionError(err, "ডায়ার তালিকা আপডেট করতে সমস্যা হয়েছে।") };
+  }
 }
 
 export async function updateExpenseCategoriesAction(categories: string[]) {
-  await checkWriteAccess();
-  const cleaned = categories.map((s) => s.trim()).filter(Boolean);
-  if (cleaned.length === 0) {
-    throw new Error("কমপক্ষে একটি খরচের খতিয়ান থাকতে হবে।");
+  try {
+    await checkWriteAccess();
+    const cleaned = categories.map((s) => s.trim()).filter(Boolean);
+    if (cleaned.length === 0) {
+      return { ok: false as const, message: "কমপক্ষে একটি খরচের খতিয়ান থাকতে হবে।" };
+    }
+    const uniqueCategories = Array.from(new Set(cleaned));
+    const jsonStr = JSON.stringify(uniqueCategories);
+
+    await prisma.rentedMillSettings.upsert({
+      where: { id: 1 },
+      update: { expenseCategories: jsonStr },
+      create: {
+        id: 1,
+        millName: "শুভংকর অটো রাইস মিল",
+        millAddress: "দিনাজপুর",
+        millPhone: "01763921505",
+        monthlyRent: 280000,
+        partner1Name: "নাহিদ হাসান",
+        partner1Share: 50.0,
+        partner2Name: "পার্টনার",
+        partner2Share: 50.0,
+        defaultMillingRate: 100,
+        expenseCategories: jsonStr,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, categories: uniqueCategories, message: "খরচের খতিয়ান তালিকা সফলভাবে সংরক্ষিত হয়েছে।" };
+  } catch (err) {
+    return { ok: false as const, message: extractActionError(err, "খরচের খতিয়ান তালিকা সংরক্ষণ করতে সমস্যা হয়েছে।") };
   }
-  // Ensure unique categories
-  const uniqueCategories = Array.from(new Set(cleaned));
-  const jsonStr = JSON.stringify(uniqueCategories);
-
-  await prisma.rentedMillSettings.upsert({
-    where: { id: 1 },
-    update: { expenseCategories: jsonStr },
-    create: {
-      id: 1,
-      millName: "শুভংকর অটো রাইস মিল",
-      millAddress: "দিনাজপুর",
-      millPhone: "01763921505",
-      monthlyRent: 280000,
-      partner1Name: "নাহিদ হাসান",
-      partner1Share: 50.0,
-      partner2Name: "পার্টনার",
-      partner2Share: 50.0,
-      defaultMillingRate: 100,
-      expenseCategories: jsonStr,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, categories: uniqueCategories, message: "খরচের খতিয়ান তালিকা সফলভাবে সংরক্ষিত হয়েছে।" };
 }
 
 export async function addExpenseCategoryAction(newCategory: string) {
-  await checkWriteAccess();
-  const trimmed = newCategory.trim();
-  if (!trimmed) {
-    throw new Error("খরচের খতিয়ানের নাম খালি রাখা যাবে না।");
+  try {
+    await checkWriteAccess();
+    const trimmed = newCategory.trim();
+    if (!trimmed) {
+      return { ok: false as const, message: "খরচের খতিয়ানের নাম খালি রাখা যাবে না।" };
+    }
+
+    const settings = await getRentedMillSettings();
+    const current = parseExpenseCategories(settings.expenseCategories);
+    if (current.includes(trimmed)) {
+      return { ok: true as const, category: trimmed, categories: current, message: `"${trimmed}" খতিয়ানটি পূর্বেই যুক্ত রয়েছে।` };
+    }
+
+    const updated = [...current, trimmed];
+    const jsonStr = JSON.stringify(updated);
+
+    await prisma.rentedMillSettings.upsert({
+      where: { id: 1 },
+      update: { expenseCategories: jsonStr },
+      create: {
+        id: 1,
+        millName: "শুভংকর অটো রাইস মিল",
+        millAddress: "দিনাজপুর",
+        millPhone: "01763921505",
+        monthlyRent: 280000,
+        partner1Name: "নাহিদ হাসান",
+        partner1Share: 50.0,
+        partner2Name: "পার্টনার",
+        partner2Share: 50.0,
+        defaultMillingRate: 100,
+        expenseCategories: jsonStr,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, category: trimmed, categories: updated, message: `নতুন খরচের খাত "${trimmed}" সফলভাবে যুক্ত হয়েছে।` };
+  } catch (err) {
+    return { ok: false as const, message: extractActionError(err, "খরচের খতিয়ান যুক্ত করতে সমস্যা হয়েছে।") };
   }
-
-  const settings = await getRentedMillSettings();
-  const current = parseExpenseCategories(settings.expenseCategories);
-  if (current.includes(trimmed)) {
-    return { ok: true, category: trimmed, categories: current, message: `"${trimmed}" খতিয়ানটি পূর্বেই যুক্ত রয়েছে।` };
-  }
-
-  const updated = [...current, trimmed];
-  const jsonStr = JSON.stringify(updated);
-
-  await prisma.rentedMillSettings.upsert({
-    where: { id: 1 },
-    update: { expenseCategories: jsonStr },
-    create: {
-      id: 1,
-      millName: "শুভংকর অটো রাইস মিল",
-      millAddress: "দিনাজপুর",
-      millPhone: "01763921505",
-      monthlyRent: 280000,
-      partner1Name: "নাহিদ হাসান",
-      partner1Share: 50.0,
-      partner2Name: "পার্টনার",
-      partner2Share: 50.0,
-      defaultMillingRate: 100,
-      expenseCategories: jsonStr,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, category: trimmed, categories: updated, message: `নতুন খরচের খাত "${trimmed}" সফলভাবে যুক্ত হয়েছে।` };
 }
 
 export async function createAndAssignAccountantAction(formData: FormData) {
@@ -399,121 +498,138 @@ export async function createRentedMillPartyAction(formData: FormData) {
 // ───────────────────────────── 3. ধান ছাটাই বিল ─────────────────────────────
 
 export async function createMillingBillAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  let partyId = String(formData.get("partyId") || "").trim();
-  const newPartyName = String(formData.get("newPartyName") || "").trim();
+    let partyId = String(formData.get("partyId") || "").trim();
+    const newPartyName = String(formData.get("newPartyName") || "").trim();
 
-  if (!partyId && newPartyName) {
-    const newParty = await prisma.rentedMillParty.create({
-      data: {
-        name: newPartyName,
-        phone: String(formData.get("partyPhone") || "").trim() || null,
-        address: String(formData.get("partyAddress") || "").trim() || null,
-        isSelfParty: formData.get("isSelfParty") === "true",
-      },
-    });
-    partyId = newParty.id;
-  }
+    if (!partyId && newPartyName) {
+      const newParty = await prisma.rentedMillParty.create({
+        data: {
+          name: newPartyName,
+          phone: String(formData.get("partyPhone") || "").trim() || null,
+          address: String(formData.get("partyAddress") || "").trim() || null,
+          isSelfParty: formData.get("isSelfParty") === "true",
+        },
+      });
+      partyId = newParty.id;
+    }
 
-  if (!partyId) throw new Error("পার্টি নির্বাচন করুন অথবা নতুন পার্টির নাম লিখুন।");
+    if (!partyId) {
+      return { ok: false as const, message: "পার্টি নির্বাচন করুন অথবা নতুন পার্টির নাম লিখুন।" };
+    }
 
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : new Date();
+    const date = parseSafeDate(formData.get("date"));
+    const paddyQuantity = parseSafeFloat(formData.get("paddyQuantity"), 0);
+    const unit = String(formData.get("unit") || "বস্তা").trim() || "বস্তা";
+    const millingRate = parseSafeFloat(formData.get("millingRate"), 0);
+    const paidAmount = parseSafeFloat(formData.get("paidAmount"), 0);
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  const paddyQuantity = parseFloat(String(formData.get("paddyQuantity") || "0")) || 0;
-  const unit = String(formData.get("unit") || "বস্তা").trim();
-  const millingRate = parseFloat(String(formData.get("millingRate") || "0")) || 0;
-  const paidAmount = parseFloat(String(formData.get("paidAmount") || "0")) || 0;
-  const notes = String(formData.get("notes") || "").trim() || null;
+    if (paddyQuantity <= 0 || millingRate <= 0) {
+      return { ok: false as const, message: "ধনের পরিমাণ এবং ছাটাই রেট ০ এর চেয়ে বেশি হতে হবে।" };
+    }
 
-  if (paddyQuantity <= 0 || millingRate <= 0) {
-    throw new Error("ধনের পরিমাণ এবং ছাটাই রেট ০ এর চেয়ে বেশি হতে হবে।");
-  }
+    const totalAmount = Math.round(paddyQuantity * millingRate);
+    const dueAmount = Math.max(0, totalAmount - paidAmount);
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-  const totalAmount = Math.round(paddyQuantity * millingRate);
-  const dueAmount = Math.max(0, totalAmount - paidAmount);
+    const { code: billNo } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillBill.findMany({ select: { billNo: true } })).map((r) => r.billNo),
+      "RMB-",
+      (code) =>
+        prisma.rentedMillBill.create({
+          data: {
+            billNo: code,
+            partyId,
+            date,
+            paddyQuantity,
+            unit,
+            millingRate,
+            totalAmount,
+            paidAmount,
+            dueAmount,
+            status,
+            notes,
+            createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
+            createdByUserId: ctx.user.id,
+          },
+        })
+    );
 
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
-
-  // Generate bill number
-  const count = await prisma.rentedMillBill.count();
-  const billNo = `RMB-${(count + 1).toString().padStart(4, "0")}`;
-
-  await prisma.rentedMillBill.create({
-    data: {
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
       billNo,
-      partyId,
-      date,
-      paddyQuantity,
-      unit,
-      millingRate,
-      totalAmount,
-      paidAmount,
-      dueAmount,
       status,
-      notes,
-      createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
-      createdByUserId: ctx.user.id,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    billNo,
-    status,
-    message:
-      status === "PENDING"
-        ? `বিল নং ${billNo} তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায় রয়েছে।`
-        : `বিল নং ${billNo} সফলভাবে তৈরি ও অনুমোদিত হয়েছে।`,
-  };
+      message:
+        status === "PENDING"
+          ? `বিল নং ${billNo} তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায় রয়েছে।`
+          : `বিল নং ${billNo} সফলভাবে তৈরি ও অনুমোদিত হয়েছে।`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ছাটাই বিল সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
+  }
 }
 
 export async function updateMillingBillAction(billId: string, formData: FormData) {
-  const bill = await prisma.rentedMillBill.findUnique({
-    where: { id: billId },
-  });
-  if (!bill) throw new Error("বিলটি পাওয়া যায়নি।");
-  if (bill.isSettled) {
-    throw new Error("এই বিলটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।");
+  try {
+    const bill = await prisma.rentedMillBill.findUnique({
+      where: { id: billId },
+    });
+    if (!bill) return { ok: false as const, message: "বিলটি পাওয়া যায়নি।" };
+    if (bill.isSettled) {
+      return {
+        ok: false as const,
+        message: "এই বিলটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।",
+      };
+    }
+
+    await checkEditOrDeleteAccess(bill.status);
+
+    const partyId = String(formData.get("partyId") || "").trim() || bill.partyId;
+    const date = parseSafeDate(formData.get("date"), bill.date);
+    const paddyQuantity = parseSafeFloat(formData.get("paddyQuantity"), 0);
+    const unit = String(formData.get("unit") || "বস্তা").trim() || "বস্তা";
+    const millingRate = parseSafeFloat(formData.get("millingRate"), 0);
+    const paidAmount = parseSafeFloat(formData.get("paidAmount"), 0);
+    const notes = String(formData.get("notes") || "").trim() || null;
+
+    if (paddyQuantity <= 0 || millingRate <= 0) {
+      return { ok: false as const, message: "ধনের পরিমাণ এবং ছাটাই রেট ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    const totalAmount = Math.round(paddyQuantity * millingRate);
+    const dueAmount = Math.max(0, totalAmount - paidAmount);
+
+    await prisma.rentedMillBill.update({
+      where: { id: billId },
+      data: {
+        partyId,
+        date,
+        paddyQuantity,
+        unit,
+        millingRate,
+        totalAmount,
+        paidAmount,
+        dueAmount,
+        notes,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: `বিল (${bill.billNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "বিল হালনাগাদ করতে ব্যর্থ হয়েছে।"),
+    };
   }
-
-  await checkEditOrDeleteAccess(bill.status);
-
-  const partyId = String(formData.get("partyId") || "").trim() || bill.partyId;
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : bill.date;
-  const paddyQuantity = parseFloat(String(formData.get("paddyQuantity") || "0")) || 0;
-  const unit = String(formData.get("unit") || "বস্তা").trim();
-  const millingRate = parseFloat(String(formData.get("millingRate") || "0")) || 0;
-  const paidAmount = parseFloat(String(formData.get("paidAmount") || "0")) || 0;
-  const notes = String(formData.get("notes") || "").trim() || null;
-
-  if (paddyQuantity <= 0 || millingRate <= 0) {
-    throw new Error("ধনের পরিমাণ এবং ছাটাই রেট ০ এর চেয়ে বেশি হতে হবে।");
-  }
-
-  const totalAmount = Math.round(paddyQuantity * millingRate);
-  const dueAmount = Math.max(0, totalAmount - paidAmount);
-
-  await prisma.rentedMillBill.update({
-    where: { id: billId },
-    data: {
-      partyId,
-      date,
-      paddyQuantity,
-      unit,
-      millingRate,
-      totalAmount,
-      paidAmount,
-      dueAmount,
-      notes,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: `বিল (${bill.billNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
 }
 
 export async function deleteMillingBillAction(billId: string) {
@@ -538,113 +654,130 @@ export async function deleteMillingBillAction(billId: string) {
 // ───────────────────────────── 4. ভুষি ও কুঁড়া বিক্রয় ─────────────────────────────
 
 export async function createByproductSaleAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  const customerName = String(formData.get("customerName") || "").trim();
-  const customerPhone = String(formData.get("customerPhone") || "").trim() || null;
-  const productType = String(formData.get("productType") || "ভুষি").trim();
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : new Date();
+    const customerName = String(formData.get("customerName") || "").trim();
+    const customerPhone = String(formData.get("customerPhone") || "").trim() || null;
+    const productType = String(formData.get("productType") || "ভুষি").trim() || "ভুষি";
+    const date = parseSafeDate(formData.get("date"));
 
-  const quantity = parseFloat(String(formData.get("quantity") || "0")) || 0;
-  const unit = String(formData.get("unit") || "কেজি").trim();
-  const rate = parseFloat(String(formData.get("rate") || "0")) || 0;
-  const paidAmount = parseFloat(String(formData.get("paidAmount") || "0")) || 0;
-  const notes = String(formData.get("notes") || "").trim() || null;
+    const quantity = parseSafeFloat(formData.get("quantity"), 0);
+    const unit = String(formData.get("unit") || "কেজি").trim() || "কেজি";
+    const rate = parseSafeFloat(formData.get("rate"), 0);
+    const paidAmount = parseSafeFloat(formData.get("paidAmount"), 0);
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (!customerName) throw new Error("ক্রেতার নাম দেওয়া বাধ্যতামূলক।");
-  if (quantity <= 0 || rate <= 0) {
-    throw new Error("পরিমাণ এবং দর ০ এর চেয়ে বেশি হতে হবে।");
-  }
+    if (!customerName) return { ok: false as const, message: "ক্রেতার নাম দেওয়া বাধ্যতামূলক।" };
+    if (quantity <= 0 || rate <= 0) {
+      return { ok: false as const, message: "পরিমাণ এবং দর ০ এর চেয়ে বেশি হতে হবে।" };
+    }
 
-  const totalAmount = Math.round(quantity * rate);
-  const dueAmount = Math.max(0, totalAmount - paidAmount);
+    const totalAmount = Math.round(quantity * rate);
+    const dueAmount = Math.max(0, totalAmount - paidAmount);
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
+    const { code: invoiceNo } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillByproductSale.findMany({ select: { invoiceNo: true } })).map((r) => r.invoiceNo),
+      "RBS-",
+      (code) =>
+        prisma.rentedMillByproductSale.create({
+          data: {
+            invoiceNo: code,
+            customerName,
+            customerPhone,
+            productType,
+            date,
+            quantity,
+            unit,
+            rate,
+            totalAmount,
+            paidAmount,
+            dueAmount,
+            status,
+            notes,
+            createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
+            createdByUserId: ctx.user.id,
+          },
+        })
+    );
 
-  const count = await prisma.rentedMillByproductSale.count();
-  const invoiceNo = `RBS-${(count + 1).toString().padStart(4, "0")}`;
-
-  await prisma.rentedMillByproductSale.create({
-    data: {
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
       invoiceNo,
-      customerName,
-      customerPhone,
-      productType,
-      date,
-      quantity,
-      unit,
-      rate,
-      totalAmount,
-      paidAmount,
-      dueAmount,
       status,
-      notes,
-      createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
-      createdByUserId: ctx.user.id,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    invoiceNo,
-    status,
-    message:
-      status === "PENDING"
-        ? `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
-        : `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
-  };
+      message:
+        status === "PENDING"
+          ? `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+          : `ভুষি/কুঁড়া বিক্রয় (${invoiceNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ভুষি/কুঁড়া বিক্রয় সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
+  }
 }
 
 export async function updateByproductSaleAction(saleId: string, formData: FormData) {
-  const sale = await prisma.rentedMillByproductSale.findUnique({
-    where: { id: saleId },
-  });
-  if (!sale) throw new Error("বিক্রয় রেকর্ডটি পাওয়া যায়নি।");
-  if (sale.isSettled) {
-    throw new Error("এই বিক্রয় রেকর্ডটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।");
+  try {
+    const sale = await prisma.rentedMillByproductSale.findUnique({
+      where: { id: saleId },
+    });
+    if (!sale) return { ok: false as const, message: "বিক্রয় রেকর্ডটি পাওয়া যায়নি।" };
+    if (sale.isSettled) {
+      return {
+        ok: false as const,
+        message: "এই বিক্রয় রেকর্ডটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।",
+      };
+    }
+
+    await checkEditOrDeleteAccess(sale.status);
+
+    const customerName = String(formData.get("customerName") || "").trim() || sale.customerName;
+    const customerPhone = String(formData.get("customerPhone") || "").trim() || null;
+    const productType = String(formData.get("productType") || "ভুষি").trim() || "ভুষি";
+    const date = parseSafeDate(formData.get("date"), sale.date);
+    const quantity = parseSafeFloat(formData.get("quantity"), 0);
+    const unit = String(formData.get("unit") || "কেজি").trim() || "কেজি";
+    const rate = parseSafeFloat(formData.get("rate"), 0);
+    const paidAmount = parseSafeFloat(formData.get("paidAmount"), 0);
+    const notes = String(formData.get("notes") || "").trim() || null;
+
+    if (quantity <= 0 || rate <= 0) {
+      return { ok: false as const, message: "পরিমাণ এবং দর ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    const totalAmount = Math.round(quantity * rate);
+    const dueAmount = Math.max(0, totalAmount - paidAmount);
+
+    await prisma.rentedMillByproductSale.update({
+      where: { id: saleId },
+      data: {
+        customerName,
+        customerPhone,
+        productType,
+        date,
+        quantity,
+        unit,
+        rate,
+        totalAmount,
+        paidAmount,
+        dueAmount,
+        notes,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: `ভুষি/কুঁড়া বিক্রয় (${sale.invoiceNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ভুষি/কুঁড়া বিক্রয় হালনাগাদ করতে ব্যর্থ হয়েছে।"),
+    };
   }
-
-  await checkEditOrDeleteAccess(sale.status);
-
-  const customerName = String(formData.get("customerName") || "").trim() || sale.customerName;
-  const customerPhone = String(formData.get("customerPhone") || "").trim() || null;
-  const productType = String(formData.get("productType") || "ভুষি").trim();
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : sale.date;
-  const quantity = parseFloat(String(formData.get("quantity") || "0")) || 0;
-  const unit = String(formData.get("unit") || "কেজি").trim();
-  const rate = parseFloat(String(formData.get("rate") || "0")) || 0;
-  const paidAmount = parseFloat(String(formData.get("paidAmount") || "0")) || 0;
-  const notes = String(formData.get("notes") || "").trim() || null;
-
-  if (quantity <= 0 || rate <= 0) {
-    throw new Error("পরিমাণ এবং দর ০ এর চেয়ে বেশি হতে হবে।");
-  }
-
-  const totalAmount = Math.round(quantity * rate);
-  const dueAmount = Math.max(0, totalAmount - paidAmount);
-
-  await prisma.rentedMillByproductSale.update({
-    where: { id: saleId },
-    data: {
-      customerName,
-      customerPhone,
-      productType,
-      date,
-      quantity,
-      unit,
-      rate,
-      totalAmount,
-      paidAmount,
-      dueAmount,
-      notes,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: `ভুষি/কুঁড়া বিক্রয় (${sale.invoiceNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
 }
 
 export async function deleteByproductSaleAction(saleId: string) {
@@ -669,99 +802,115 @@ export async function deleteByproductSaleAction(saleId: string) {
 // ───────────────────────────── 5. মিল ভাড়া ও যাবতীয় খরচ ─────────────────────────────
 
 export async function createRentedMillExpenseAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  const category = String(
-    formData.get("category") || formData.get("expenseCategory") || "অন্যান্য খরচ"
-  ).trim();
-  const dateStr = String(formData.get("date") || formData.get("expenseDate") || "").trim();
-  let date = new Date();
-  if (dateStr) {
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) {
-      date = parsed;
+    const category =
+      String(
+        formData.get("category") || formData.get("expenseCategory") || "অন্যান্য খরচ"
+      ).trim() || "অন্যান্য খরচ";
+    const date = parseSafeDate(formData.get("date") || formData.get("expenseDate"));
+
+    const rawAmount = formData.get("amount") || formData.get("expenseAmount") || "0";
+    const amount = parseSafeFloat(rawAmount, 0);
+    const description =
+      String(formData.get("description") || formData.get("notes") || "").trim() || null;
+    const paidTo = String(formData.get("paidTo") || "").trim() || null;
+
+    if (amount <= 0) {
+      return { ok: false as const, message: "খরচের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
     }
-  }
 
-  const rawAmount = formData.get("amount") || formData.get("expenseAmount") || "0";
-  const amount = typeof rawAmount === "number" ? rawAmount : parseFloat(String(rawAmount)) || 0;
-  const description = String(formData.get("description") || formData.get("notes") || "").trim() || null;
-  const paidTo = String(formData.get("paidTo") || "").trim() || null;
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-  if (amount <= 0) throw new Error("খরচের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    const { code: expenseNo } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillExpense.findMany({ select: { expenseNo: true } })).map(
+          (r) => r.expenseNo
+        ),
+      "RME-",
+      (code) =>
+        prisma.rentedMillExpense.create({
+          data: {
+            expenseNo: code,
+            category,
+            date,
+            amount,
+            description,
+            paidTo,
+            status,
+            createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
+            createdByUserId: ctx.user.id,
+          },
+        })
+    );
 
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
-
-  const count = await prisma.rentedMillExpense.count();
-  const expenseNo = `RME-${(count + 1).toString().padStart(4, "0")}`;
-
-  await prisma.rentedMillExpense.create({
-    data: {
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
       expenseNo,
-      category,
-      date,
-      amount,
-      description,
-      paidTo,
       status,
-      createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
-      createdByUserId: ctx.user.id,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    expenseNo,
-    status,
-    message:
-      status === "PENDING"
-        ? `খরচ এন্ট্রি (${expenseNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
-        : `খরচ এন্ট্রি (${expenseNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
-  };
+      message:
+        status === "PENDING"
+          ? `খরচ এন্ট্রি (${expenseNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+          : `খরচ এন্ট্রি (${expenseNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "খরচ এন্ট্রি সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
+  }
 }
 
 export async function updateRentedMillExpenseAction(expenseId: string, formData: FormData) {
-  const expense = await prisma.rentedMillExpense.findUnique({
-    where: { id: expenseId },
-  });
-  if (!expense) throw new Error("খরচ রেকর্ডটি পাওয়া যায়নি।");
-  if (expense.isSettled) {
-    throw new Error("এই খরচ এন্ট্রিটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।");
-  }
-
-  await checkEditOrDeleteAccess(expense.status);
-
-  const category =
-    String(formData.get("category") || formData.get("expenseCategory") || "").trim() || expense.category;
-  const dateStr = String(formData.get("date") || formData.get("expenseDate") || "").trim();
-  let date = expense.date;
-  if (dateStr) {
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) {
-      date = parsed;
+  try {
+    const expense = await prisma.rentedMillExpense.findUnique({
+      where: { id: expenseId },
+    });
+    if (!expense) return { ok: false as const, message: "খরচ রেকর্ডটি পাওয়া যায়নি।" };
+    if (expense.isSettled) {
+      return {
+        ok: false as const,
+        message: "এই খরচ এন্ট্রিটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।",
+      };
     }
+
+    await checkEditOrDeleteAccess(expense.status);
+
+    const category =
+      String(formData.get("category") || formData.get("expenseCategory") || "").trim() ||
+      expense.category;
+    const date = parseSafeDate(formData.get("date") || formData.get("expenseDate"), expense.date);
+    const rawAmount = formData.get("amount") || formData.get("expenseAmount") || "0";
+    const amount = parseSafeFloat(rawAmount, 0);
+    const description =
+      String(formData.get("description") || formData.get("notes") || "").trim() || null;
+    const paidTo = String(formData.get("paidTo") || "").trim() || null;
+
+    if (amount <= 0) {
+      return { ok: false as const, message: "খরচের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    await prisma.rentedMillExpense.update({
+      where: { id: expenseId },
+      data: {
+        category,
+        date,
+        amount,
+        description,
+        paidTo,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: `খরচ এন্ট্রি (${expense.expenseNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "খরচ এন্ট্রি হালনাগাদ করতে ব্যর্থ হয়েছে।"),
+    };
   }
-  const rawAmount = formData.get("amount") || formData.get("expenseAmount") || "0";
-  const amount = typeof rawAmount === "number" ? rawAmount : parseFloat(String(rawAmount)) || 0;
-  const description = String(formData.get("description") || formData.get("notes") || "").trim() || null;
-  const paidTo = String(formData.get("paidTo") || "").trim() || null;
-
-  if (amount <= 0) throw new Error("খরচের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
-
-  await prisma.rentedMillExpense.update({
-    where: { id: expenseId },
-    data: {
-      category,
-      date,
-      amount,
-      description,
-      paidTo,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: `খরচ এন্ট্রি (${expense.expenseNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
 }
 
 export async function deleteRentedMillExpenseAction(expenseId: string) {
@@ -786,80 +935,97 @@ export async function deleteRentedMillExpenseAction(expenseId: string) {
 // ───────────────────────────── 6. পার্টির বকেয়া আদায় / পেমেন্ট ─────────────────────────────
 
 export async function createPartyPaymentAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  const partyId = String(formData.get("partyId") || "").trim();
-  if (!partyId) throw new Error("পার্টি নির্বাচন করা বাধ্যতামূলক।");
+    const partyId = String(formData.get("partyId") || "").trim();
+    if (!partyId) return { ok: false as const, message: "পার্টি নির্বাচন করা বাধ্যতামূলক।" };
 
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : new Date();
-  const amount = parseFloat(String(formData.get("amount") || "0")) || 0;
-  const paymentMethod = String(formData.get("paymentMethod") || "নগদ").trim();
-  const notes = String(formData.get("notes") || "").trim() || null;
+    const date = parseSafeDate(formData.get("date"));
+    const amount = parseSafeFloat(formData.get("amount"), 0);
+    const paymentMethod = String(formData.get("paymentMethod") || "নগদ").trim() || "নগদ";
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (amount <= 0) throw new Error("আদায়ের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    if (amount <= 0) return { ok: false as const, message: "আদায়ের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
 
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-  const count = await prisma.rentedMillPayment.count();
-  const receiptNo = `RMR-${(count + 1).toString().padStart(4, "0")}`;
+    const { code: receiptNo } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillPayment.findMany({ select: { receiptNo: true } })).map(
+          (r) => r.receiptNo
+        ),
+      "RMR-",
+      (code) =>
+        prisma.rentedMillPayment.create({
+          data: {
+            receiptNo: code,
+            partyId,
+            date,
+            amount,
+            paymentMethod,
+            status,
+            notes,
+            createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
+            createdByUserId: ctx.user.id,
+          },
+        })
+    );
 
-  await prisma.rentedMillPayment.create({
-    data: {
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
       receiptNo,
-      partyId,
-      date,
-      amount,
-      paymentMethod,
       status,
-      notes,
-      createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
-      createdByUserId: ctx.user.id,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    receiptNo,
-    status,
-    message:
-      status === "PENDING"
-        ? `টাকা গ্রহণ রশিদ (${receiptNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
-        : `টাকা গ্রহণ রশিদ (${receiptNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
-  };
+      message:
+        status === "PENDING"
+          ? `টাকা গ্রহণ রশিদ (${receiptNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+          : `টাকা গ্রহণ রশিদ (${receiptNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ক্যাশ গ্রহণ সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
+  }
 }
 
 export async function updatePartyPaymentAction(paymentId: string, formData: FormData) {
-  const payment = await prisma.rentedMillPayment.findUnique({
-    where: { id: paymentId },
-  });
-  if (!payment) throw new Error("পেমেন্ট রেকর্ডটি পাওয়া যায়নি।");
+  try {
+    const payment = await prisma.rentedMillPayment.findUnique({
+      where: { id: paymentId },
+    });
+    if (!payment) return { ok: false as const, message: "পেমেন্ট রেকর্ডটি পাওয়া যায়নি।" };
 
-  await checkEditOrDeleteAccess(payment.status);
+    await checkEditOrDeleteAccess(payment.status);
 
-  const partyId = String(formData.get("partyId") || "").trim() || payment.partyId;
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : payment.date;
-  const amount = parseFloat(String(formData.get("amount") || "0")) || 0;
-  const paymentMethod = String(formData.get("paymentMethod") || "নগদ").trim();
-  const notes = String(formData.get("notes") || "").trim() || null;
+    const partyId = String(formData.get("partyId") || "").trim() || payment.partyId;
+    const date = parseSafeDate(formData.get("date"), payment.date);
+    const amount = parseSafeFloat(formData.get("amount"), 0);
+    const paymentMethod = String(formData.get("paymentMethod") || "নগদ").trim() || "নগদ";
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (amount <= 0) throw new Error("আদায়ের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    if (amount <= 0) return { ok: false as const, message: "আদায়ের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
 
-  await prisma.rentedMillPayment.update({
-    where: { id: paymentId },
-    data: {
-      partyId,
-      date,
-      amount,
-      paymentMethod,
-      notes,
-    },
-  });
+    await prisma.rentedMillPayment.update({
+      where: { id: paymentId },
+      data: {
+        partyId,
+        date,
+        amount,
+        paymentMethod,
+        notes,
+      },
+    });
 
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: `টাকা গ্রহণ রশিদ (${payment.receiptNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: `টাকা গ্রহণ রশিদ (${payment.receiptNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "পেমেন্ট হালনাগাদ করতে ব্যর্থ হয়েছে।"),
+    };
+  }
 }
 
 export async function deletePartyPaymentAction(paymentId: string) {
@@ -881,161 +1047,188 @@ export async function deletePartyPaymentAction(paymentId: string) {
 // ───────────────────────────── 7. দৈনিক ধান প্রাপ্তি ─────────────────────────────
 
 export async function createPaddyReceiptAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  let partyId = String(formData.get("partyId") || "").trim();
-  const newPartyName = String(formData.get("newPartyName") || "").trim();
+    let partyId = String(formData.get("partyId") || "").trim();
+    const newPartyName = String(formData.get("newPartyName") || "").trim();
 
-  if (!partyId && newPartyName) {
-    const newParty = await prisma.rentedMillParty.create({
-      data: {
-        name: newPartyName,
-        phone: String(formData.get("partyPhone") || "").trim() || null,
-        address: String(formData.get("partyAddress") || "").trim() || null,
-        isSelfParty: formData.get("isSelfParty") === "true",
-      },
-    });
-    partyId = newParty.id;
-  }
+    if (!partyId && newPartyName) {
+      const newParty = await prisma.rentedMillParty.create({
+        data: {
+          name: newPartyName,
+          phone: String(formData.get("partyPhone") || "").trim() || null,
+          address: String(formData.get("partyAddress") || "").trim() || null,
+          isSelfParty: formData.get("isSelfParty") === "true",
+        },
+      });
+      partyId = newParty.id;
+    }
 
-  if (!partyId) throw new Error("পার্টি নির্বাচন করুন অথবা নতুন পার্টির নাম লিখুন।");
+    if (!partyId) {
+      return { ok: false as const, message: "পার্টি নির্বাচন করুন অথবা নতুন পার্টির নাম লিখুন।" };
+    }
 
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : new Date();
-  const receiptTime = String(formData.get("receiptTime") || "").trim() || null;
-  const paddyName = String(formData.get("paddyName") || "ব্রি-২৮").trim();
+    const date = parseSafeDate(formData.get("date"));
+    const receiptTime = String(formData.get("receiptTime") || "").trim() || null;
+    const paddyName = String(formData.get("paddyName") || "ব্রি-২৮").trim() || "ব্রি-২৮";
 
-  const juteBags = parseInt(String(formData.get("juteBags") || "0"), 10) || 0;
-  const plasticBags = parseInt(String(formData.get("plasticBags") || "0"), 10) || 0;
-  let bagsCount = parseInt(String(formData.get("bagsCount") || "0"), 10) || 0;
-  if (juteBags > 0 || plasticBags > 0) {
-    bagsCount = juteBags + plasticBags;
-  }
+    const juteBags = parseSafeInt(formData.get("juteBags"), 0);
+    const plasticBags = parseSafeInt(formData.get("plasticBags"), 0);
+    let bagsCount = parseSafeInt(formData.get("bagsCount"), 0);
+    if (juteBags > 0 || plasticBags > 0) {
+      bagsCount = juteBags + plasticBags;
+    }
 
-  const sklWeight = parseFloat(String(formData.get("sklWeight") || formData.get("grossSkl") || "0")) || 0;
+    const sklWeight = parseSafeFloat(formData.get("sklWeight") || formData.get("grossSkl"), 0);
 
-  // Dhalta calculation: Jute 1.5kg, Plastic 0.5kg (or manual override)
-  const autoDhalta = Number((juteBags * 1.5 + plasticBags * 0.5).toFixed(2));
-  const rawDhalta = formData.get("dhaltaKg");
-  const dhaltaKg = rawDhalta !== null && String(rawDhalta).trim() !== "" ? parseFloat(String(rawDhalta)) || 0 : autoDhalta;
+    // Dhalta calculation: Jute 1.5kg, Plastic 0.5kg (or manual override)
+    const autoDhalta = Number((juteBags * 1.5 + plasticBags * 0.5).toFixed(2));
+    const rawDhalta = formData.get("dhaltaKg");
+    const dhaltaKg =
+      rawDhalta !== null && String(rawDhalta).trim() !== ""
+        ? parseSafeFloat(rawDhalta, 0)
+        : autoDhalta;
 
-  // Net SKL = Gross SKL - Total Dhalta
-  const netSklKg = Math.max(0, Number((sklWeight - dhaltaKg).toFixed(2)));
+    // Net SKL = Gross SKL - Total Dhalta
+    const netSklKg = Math.max(0, Number((sklWeight - dhaltaKg).toFixed(2)));
 
-  // Standard 75kg bags = Net SKL / 75
-  const standardBags75kg = Number((netSklKg / 75).toFixed(2));
+    // Standard 75kg bags = Net SKL / 75
+    const standardBags75kg = Number((netSklKg / 75).toFixed(2));
 
-  // Milling/Dryer rate per standard 75kg bag
-  const ratePerStandardBag = parseFloat(String(formData.get("ratePerStandardBag") || "100")) || 0;
-  const totalBillAmount = Math.round(standardBags75kg * ratePerStandardBag);
+    // Milling/Dryer rate per standard 75kg bag
+    const ratePerStandardBag = parseSafeFloat(formData.get("ratePerStandardBag") || "100", 0);
+    const totalBillAmount = Math.round(standardBags75kg * ratePerStandardBag);
 
-  const notes = String(formData.get("notes") || "").trim() || null;
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (sklWeight <= 0) {
-    throw new Error("স্কেল ওজন (কেজি) ০ এর চেয়ে বেশি হতে হবে।");
-  }
+    if (sklWeight <= 0) {
+      return { ok: false as const, message: "স্কেল ওজন (কেজি) ০ এর চেয়ে বেশি হতে হবে।" };
+    }
 
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-  const count = await prisma.rentedMillPaddyReceipt.count();
-  const receiptNo = `RPR-${(count + 1).toString().padStart(4, "0")}`;
+    const { code: receiptNo } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillPaddyReceipt.findMany({ select: { receiptNo: true } })).map(
+          (r) => r.receiptNo
+        ),
+      "RPR-",
+      (code) =>
+        prisma.rentedMillPaddyReceipt.create({
+          data: {
+            receiptNo: code,
+            partyId,
+            date,
+            receiptTime,
+            paddyName,
+            juteBags,
+            plasticBags,
+            bagsCount,
+            sklWeight,
+            dhaltaKg,
+            netSklKg,
+            standardBags75kg,
+            ratePerStandardBag,
+            totalBillAmount,
+            status,
+            notes,
+            createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
+            createdByUserId: ctx.user.id,
+          },
+        })
+    );
 
-  await prisma.rentedMillPaddyReceipt.create({
-    data: {
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
       receiptNo,
-      partyId,
-      date,
-      receiptTime,
-      paddyName,
-      juteBags,
-      plasticBags,
-      bagsCount,
-      sklWeight,
-      dhaltaKg,
-      netSklKg,
-      standardBags75kg,
-      ratePerStandardBag,
-      totalBillAmount,
       status,
-      notes,
-      createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
-      createdByUserId: ctx.user.id,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    receiptNo,
-    status,
-    message:
-      status === "PENDING"
-        ? `ধান প্রাপ্তি রশিদ (${receiptNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
-        : `ধান প্রাপ্তি রশিদ (${receiptNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
-  };
+      message:
+        status === "PENDING"
+          ? `ধান প্রাপ্তি রশিদ (${receiptNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+          : `ধান প্রাপ্তি রশিদ (${receiptNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ধান প্রাপ্তি সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
+  }
 }
 
 export async function updatePaddyReceiptAction(receiptId: string, formData: FormData) {
-  const receipt = await prisma.rentedMillPaddyReceipt.findUnique({
-    where: { id: receiptId },
-  });
-  if (!receipt) throw new Error("ধান প্রাপ্তি রেকর্ডটি পাওয়া যায়নি।");
-  if (receipt.isSettled) {
-    throw new Error("এই ধান প্রাপ্তি রশিদটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।");
+  try {
+    const receipt = await prisma.rentedMillPaddyReceipt.findUnique({
+      where: { id: receiptId },
+    });
+    if (!receipt) return { ok: false as const, message: "ধান প্রাপ্তি রেকর্ডটি পাওয়া যায়নি।" };
+    if (receipt.isSettled) {
+      return {
+        ok: false as const,
+        message: "এই ধান প্রাপ্তি রশিদটি ইতিমধ্যে লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। সম্পাদনা করার পূর্বে সংশ্লিষ্ট নিষ্পত্তি রেকর্ড বাতিল করুন।",
+      };
+    }
+
+    await checkEditOrDeleteAccess(receipt.status);
+
+    const partyId = String(formData.get("partyId") || "").trim() || receipt.partyId;
+    const date = parseSafeDate(formData.get("date"), receipt.date);
+    const receiptTime = String(formData.get("receiptTime") || "").trim() || receipt.receiptTime;
+    const paddyName = String(formData.get("paddyName") || "").trim() || receipt.paddyName;
+
+    const juteBags = parseSafeInt(formData.get("juteBags"), 0);
+    const plasticBags = parseSafeInt(formData.get("plasticBags"), 0);
+    const bagsCount = juteBags + plasticBags;
+    const sklWeight = parseSafeFloat(formData.get("sklWeight"), 0);
+
+    if (sklWeight <= 0) {
+      return { ok: false as const, message: "স্কেল ওজন (কেজি) ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    const rawDhalta = formData.get("dhaltaKg");
+    let dhaltaKg =
+      rawDhalta !== null && String(rawDhalta).trim() !== ""
+        ? parseSafeFloat(rawDhalta, -1)
+        : -1;
+    if (dhaltaKg < 0) {
+      dhaltaKg = Number((juteBags * 1.5 + plasticBags * 0.5).toFixed(2));
+    }
+
+    const netSklKg = Math.max(0, Number((sklWeight - dhaltaKg).toFixed(2)));
+    const standardBags75kg = Number((netSklKg / 75).toFixed(2));
+    const ratePerStandardBag = parseSafeFloat(formData.get("ratePerStandardBag") || "100", 0);
+    const totalBillAmount = Math.round(standardBags75kg * ratePerStandardBag);
+    const notes = String(formData.get("notes") || "").trim() || null;
+
+    await prisma.rentedMillPaddyReceipt.update({
+      where: { id: receiptId },
+      data: {
+        partyId,
+        date,
+        receiptTime,
+        paddyName,
+        juteBags,
+        plasticBags,
+        bagsCount,
+        sklWeight,
+        dhaltaKg,
+        netSklKg,
+        standardBags75kg,
+        ratePerStandardBag,
+        totalBillAmount,
+        notes,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: `ধান প্রাপ্তি রশিদ (${receipt.receiptNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ধান প্রাপ্তি হালনাগাদ করতে ব্যর্থ হয়েছে।"),
+    };
   }
-
-  await checkEditOrDeleteAccess(receipt.status);
-
-  const partyId = String(formData.get("partyId") || "").trim() || receipt.partyId;
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : receipt.date;
-  const receiptTime = String(formData.get("receiptTime") || "").trim() || receipt.receiptTime;
-  const paddyName = String(formData.get("paddyName") || "").trim() || receipt.paddyName;
-
-  const juteBags = parseInt(String(formData.get("juteBags") || "0"), 10) || 0;
-  const plasticBags = parseInt(String(formData.get("plasticBags") || "0"), 10) || 0;
-  const bagsCount = juteBags + plasticBags;
-  const sklWeight = parseFloat(String(formData.get("sklWeight") || "0")) || 0;
-
-  if (sklWeight <= 0) {
-    throw new Error("স্কেল ওজন (কেজি) ০ এর চেয়ে বেশি হতে হবে।");
-  }
-
-  // Dhalta
-  const rawDhalta = formData.get("dhaltaKg");
-  let dhaltaKg = rawDhalta !== null && rawDhalta !== "" ? parseFloat(String(rawDhalta)) : 0;
-  if (isNaN(dhaltaKg) || dhaltaKg < 0) {
-    dhaltaKg = Number((juteBags * 1.5 + plasticBags * 0.5).toFixed(2));
-  }
-
-  const netSklKg = Math.max(0, Number((sklWeight - dhaltaKg).toFixed(2)));
-  const standardBags75kg = Number((netSklKg / 75).toFixed(2));
-  const ratePerStandardBag = parseFloat(String(formData.get("ratePerStandardBag") || "100")) || 0;
-  const totalBillAmount = Math.round(standardBags75kg * ratePerStandardBag);
-  const notes = String(formData.get("notes") || "").trim() || null;
-
-  await prisma.rentedMillPaddyReceipt.update({
-    where: { id: receiptId },
-    data: {
-      partyId,
-      date,
-      receiptTime,
-      paddyName,
-      juteBags,
-      plasticBags,
-      bagsCount,
-      sklWeight,
-      dhaltaKg,
-      netSklKg,
-      standardBags75kg,
-      ratePerStandardBag,
-      totalBillAmount,
-      notes,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: `ধান প্রাপ্তি রশিদ (${receipt.receiptNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
 }
 
 export async function deletePaddyReceiptAction(receiptId: string) {
@@ -1060,88 +1253,105 @@ export async function deletePaddyReceiptAction(receiptId: string) {
 // ───────────────────────────── 8. দৈনিক ডায়ার ও ছাটাই ─────────────────────────────
 
 export async function createDryerMillingAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  const partyId = String(formData.get("partyId") || "").trim();
-  if (!partyId) throw new Error("পার্টি নির্বাচন করা বাধ্যতামূলক।");
+    const partyId = String(formData.get("partyId") || "").trim();
+    if (!partyId) return { ok: false as const, message: "পার্টি নির্বাচন করা বাধ্যতামূলক।" };
 
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : new Date();
-  const dryerNo = String(formData.get("dryerNo") || "ডায়ার-১").trim();
-  const usedBags = parseFloat(String(formData.get("usedBags") || "0")) || 0;
-  const milledKg = parseFloat(String(formData.get("milledKg") || "0")) || 0;
-  const notes = String(formData.get("notes") || "").trim() || null;
+    const date = parseSafeDate(formData.get("date"));
+    const dryerNo = String(formData.get("dryerNo") || "ডায়ার-১").trim() || "ডায়ার-১";
+    const usedBags = parseSafeFloat(formData.get("usedBags"), 0);
+    const milledKg = parseSafeFloat(formData.get("milledKg"), 0);
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (usedBags <= 0 && milledKg <= 0) {
-    throw new Error("ব্যবহৃত বস্তা বা ছাটাইকৃত কেজি ০ এর চেয়ে বেশি হতে হবে।");
-  }
+    if (usedBags <= 0 && milledKg <= 0) {
+      return { ok: false as const, message: "ব্যবহৃত বস্তা বা ছাটাইকৃত কেজি ০ এর চেয়ে বেশি হতে হবে।" };
+    }
 
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-  const count = await prisma.rentedMillDryerMilling.count();
-  const entryNo = `RDM-${(count + 1).toString().padStart(4, "0")}`;
+    const { code: entryNo } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillDryerMilling.findMany({ select: { entryNo: true } })).map(
+          (r) => r.entryNo
+        ),
+      "RDM-",
+      (code) =>
+        prisma.rentedMillDryerMilling.create({
+          data: {
+            entryNo: code,
+            partyId,
+            date,
+            dryerNo,
+            usedBags,
+            milledKg,
+            status,
+            notes,
+            createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
+            createdByUserId: ctx.user.id,
+          },
+        })
+    );
 
-  await prisma.rentedMillDryerMilling.create({
-    data: {
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
       entryNo,
-      partyId,
-      date,
-      dryerNo,
-      usedBags,
-      milledKg,
       status,
-      notes,
-      createdByName: ctx.user.name || (role === "ACCOUNTANT" ? "হিসাবরক্ষক" : "অ্যাডমিন"),
-      createdByUserId: ctx.user.id,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    entryNo,
-    status,
-    message:
-      status === "PENDING"
-        ? `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
-        : `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
-  };
+      message:
+        status === "PENDING"
+          ? `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`
+          : `ডায়ার / ছাটাই এন্ট্রি (${entryNo}) সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ডায়ার ছাটাই সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
+  }
 }
 
 export async function updateDryerMillingAction(entryId: string, formData: FormData) {
-  const entry = await prisma.rentedMillDryerMilling.findUnique({
-    where: { id: entryId },
-  });
-  if (!entry) throw new Error("ডায়ার / ছাটাই রেকর্ডটি পাওয়া যায়নি।");
+  try {
+    const entry = await prisma.rentedMillDryerMilling.findUnique({
+      where: { id: entryId },
+    });
+    if (!entry) return { ok: false as const, message: "ডায়ার / ছাটাই রেকর্ডটি পাওয়া যায়নি।" };
 
-  await checkEditOrDeleteAccess(entry.status);
+    await checkEditOrDeleteAccess(entry.status);
 
-  const partyId = String(formData.get("partyId") || "").trim() || entry.partyId;
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(dateStr) : entry.date;
-  const dryerNo = String(formData.get("dryerNo") || "").trim() || entry.dryerNo;
-  const usedBags = parseFloat(String(formData.get("usedBags") || "0")) || 0;
-  const milledKg = parseFloat(String(formData.get("milledKg") || "0")) || 0;
-  const notes = String(formData.get("notes") || "").trim() || null;
+    const partyId = String(formData.get("partyId") || "").trim() || entry.partyId;
+    const date = parseSafeDate(formData.get("date"), entry.date);
+    const dryerNo = String(formData.get("dryerNo") || "").trim() || entry.dryerNo;
+    const usedBags = parseSafeFloat(formData.get("usedBags"), 0);
+    const milledKg = parseSafeFloat(formData.get("milledKg"), 0);
+    const notes = String(formData.get("notes") || "").trim() || null;
 
-  if (usedBags <= 0 && milledKg <= 0) {
-    throw new Error("ব্যবহৃত বস্তা বা ছাটাইকৃত কেজি ০ এর চেয়ে বেশি হতে হবে।");
+    if (usedBags <= 0 && milledKg <= 0) {
+      return { ok: false as const, message: "ব্যবহৃত বস্তা বা ছাটাইকৃত কেজি ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    await prisma.rentedMillDryerMilling.update({
+      where: { id: entryId },
+      data: {
+        partyId,
+        date,
+        dryerNo,
+        usedBags,
+        milledKg,
+        notes,
+      },
+    });
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: `ডায়ার / ছাটাই এন্ট্রি (${entry.entryNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "ডায়ার / ছাটাই হালনাগাদ করতে ব্যর্থ হয়েছে।"),
+    };
   }
-
-  await prisma.rentedMillDryerMilling.update({
-    where: { id: entryId },
-    data: {
-      partyId,
-      date,
-      dryerNo,
-      usedBags,
-      milledKg,
-      notes,
-    },
-  });
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: `ডায়ার / ছাটাই এন্ট্রি (${entry.entryNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
 }
 
 export async function deleteDryerMillingAction(entryId: string) {
@@ -1169,41 +1379,45 @@ export async function approveRentedMillEntryAction({
   type: "PAYMENT" | "EXPENSE" | "PADDY_RECEIPT" | "DRYER_MILLING" | "MILLING_BILL" | "BYPRODUCT_SALE" | "FUND_TRANSACTION";
   id: string;
 }) {
-  const { ctx } = await checkAdminAccess();
+  try {
+    const { ctx } = await checkAdminAccess();
 
-  if (type === "PAYMENT") {
-    await prisma.rentedMillPayment.update({ where: { id }, data: { status: "APPROVED" } });
-  } else if (type === "EXPENSE") {
-    await prisma.rentedMillExpense.update({ where: { id }, data: { status: "APPROVED" } });
-  } else if (type === "PADDY_RECEIPT") {
-    await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "APPROVED" } });
-  } else if (type === "DRYER_MILLING") {
-    await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "APPROVED" } });
-  } else if (type === "MILLING_BILL") {
-    await prisma.rentedMillBill.update({ where: { id }, data: { status: "APPROVED" } });
-  } else if (type === "BYPRODUCT_SALE") {
-    await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "APPROVED" } });
-  } else if (type === "FUND_TRANSACTION") {
-    const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
-    if (!tx) throw new Error("তহবিল এন্ট্রি পাওয়া যায়নি।");
-    await prisma.rentedMillFundTransaction.update({
-      where: { id },
-      data: {
-        status: "APPROVED",
-        approvedByName: ctx.user.name,
-        approvedByUserId: ctx.user.id,
-        approvedAt: new Date(),
-      },
-    });
-    if (tx.bankAccountId) {
-      await recomputeBankBalance(tx.bankAccountId);
+    if (type === "PAYMENT") {
+      await prisma.rentedMillPayment.update({ where: { id }, data: { status: "APPROVED" } });
+    } else if (type === "EXPENSE") {
+      await prisma.rentedMillExpense.update({ where: { id }, data: { status: "APPROVED" } });
+    } else if (type === "PADDY_RECEIPT") {
+      await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "APPROVED" } });
+    } else if (type === "DRYER_MILLING") {
+      await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "APPROVED" } });
+    } else if (type === "MILLING_BILL") {
+      await prisma.rentedMillBill.update({ where: { id }, data: { status: "APPROVED" } });
+    } else if (type === "BYPRODUCT_SALE") {
+      await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "APPROVED" } });
+    } else if (type === "FUND_TRANSACTION") {
+      const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
+      if (!tx) return { ok: false as const, message: "তহবিল এন্ট্রি পাওয়া যায়নি।" };
+      await prisma.rentedMillFundTransaction.update({
+        where: { id },
+        data: {
+          status: "APPROVED",
+          approvedByName: ctx.user.name,
+          approvedByUserId: ctx.user.id,
+          approvedAt: new Date(),
+        },
+      });
+      if (tx.bankAccountId) {
+        await recomputeBankBalance(tx.bankAccountId);
+      }
+    } else {
+      return { ok: false as const, message: "অকার্যকর এন্ট্রি ধরণ।" };
     }
-  } else {
-    throw new Error("অকার্যকর এন্ট্রি ধরণ।");
-  }
 
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: "এন্ট্রিটি সফলভাবে অনুমোদন করা হয়েছে।" };
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: "এন্ট্রিটি সফলভাবে অনুমোদন করা হয়েছে।" };
+  } catch (err) {
+    return { ok: false as const, message: extractActionError(err, "অনুমোদন ব্যর্থ হয়েছে।") };
+  }
 }
 
 export async function rejectRentedMillEntryAction({
@@ -1213,32 +1427,36 @@ export async function rejectRentedMillEntryAction({
   type: "PAYMENT" | "EXPENSE" | "PADDY_RECEIPT" | "DRYER_MILLING" | "MILLING_BILL" | "BYPRODUCT_SALE" | "FUND_TRANSACTION";
   id: string;
 }) {
-  await checkAdminAccess();
+  try {
+    await checkAdminAccess();
 
-  if (type === "PAYMENT") {
-    await prisma.rentedMillPayment.update({ where: { id }, data: { status: "REJECTED" } });
-  } else if (type === "EXPENSE") {
-    await prisma.rentedMillExpense.update({ where: { id }, data: { status: "REJECTED" } });
-  } else if (type === "PADDY_RECEIPT") {
-    await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "REJECTED" } });
-  } else if (type === "DRYER_MILLING") {
-    await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "REJECTED" } });
-  } else if (type === "MILLING_BILL") {
-    await prisma.rentedMillBill.update({ where: { id }, data: { status: "REJECTED" } });
-  } else if (type === "BYPRODUCT_SALE") {
-    await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "REJECTED" } });
-  } else if (type === "FUND_TRANSACTION") {
-    const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
-    await prisma.rentedMillFundTransaction.update({ where: { id }, data: { status: "REJECTED" } });
-    if (tx?.bankAccountId) {
-      await recomputeBankBalance(tx.bankAccountId);
+    if (type === "PAYMENT") {
+      await prisma.rentedMillPayment.update({ where: { id }, data: { status: "REJECTED" } });
+    } else if (type === "EXPENSE") {
+      await prisma.rentedMillExpense.update({ where: { id }, data: { status: "REJECTED" } });
+    } else if (type === "PADDY_RECEIPT") {
+      await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "REJECTED" } });
+    } else if (type === "DRYER_MILLING") {
+      await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "REJECTED" } });
+    } else if (type === "MILLING_BILL") {
+      await prisma.rentedMillBill.update({ where: { id }, data: { status: "REJECTED" } });
+    } else if (type === "BYPRODUCT_SALE") {
+      await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "REJECTED" } });
+    } else if (type === "FUND_TRANSACTION") {
+      const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
+      await prisma.rentedMillFundTransaction.update({ where: { id }, data: { status: "REJECTED" } });
+      if (tx?.bankAccountId) {
+        await recomputeBankBalance(tx.bankAccountId);
+      }
+    } else {
+      return { ok: false as const, message: "অকার্যকর এন্ট্রি ধরণ।" };
     }
-  } else {
-    throw new Error("অকার্যকর এন্ট্রি ধরণ।");
-  }
 
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: "এন্ট্রিটি বাতিল করা হয়েছে।" };
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: "এন্ট্রিটি বাতিল করা হয়েছে।" };
+  } catch (err) {
+    return { ok: false as const, message: extractActionError(err, "বাতিল ব্যর্থ হয়েছে।") };
+  }
 }
 
 // ───────────────────────────── ৭. লাভ-ক্ষতি ও ৫০:৫০ নিষ্পত্তি (Settlement) ─────────────────────────────
@@ -1328,65 +1546,71 @@ export async function createSettlementAction(formData: FormData) {
   const partner1Amount = Math.round((netProfit * p1Share) / 100);
   const partner2Amount = Math.round((netProfit * p2Share) / 100);
 
-  const count = await prisma.rentedMillSettlement.count();
-  const settlementNo = `RMS-${String(count + 1).padStart(4, "0")}`;
+  const existingSettlementNos = (
+    await prisma.rentedMillSettlement.findMany({ select: { settlementNo: true } })
+  ).map((r) => r.settlementNo);
 
-  const settlement = await prisma.$transaction(async (tx) => {
-    const s = await tx.rentedMillSettlement.create({
-      data: {
-        settlementNo,
-        fromDate,
-        toDate,
-        totalMillingIncome,
-        totalByproductIncome,
-        totalIncome,
-        totalRentExpense,
-        totalOtherExpense,
-        totalExpense,
-        netProfit,
-        partner1Name: settings.partner1Name || "নাহিদ হাসান",
-        partner1Share: p1Share,
-        partner1Amount,
-        partner2Name: settings.partner2Name || "পার্টনার",
-        partner2Share: p2Share,
-        partner2Amount,
-        status: "SETTLED",
-        notes,
-        settledByName: ctx.user.name || "অ্যাডমিন",
-        settledByUserId: ctx.user.id,
-      },
-    });
+  const { record: settlement } = await createWithUniqueCode(
+    async () => existingSettlementNos,
+    "RMS-",
+    (settlementNo) =>
+      prisma.$transaction(async (tx) => {
+        const s = await tx.rentedMillSettlement.create({
+          data: {
+            settlementNo,
+            fromDate,
+            toDate,
+            totalMillingIncome,
+            totalByproductIncome,
+            totalIncome,
+            totalRentExpense,
+            totalOtherExpense,
+            totalExpense,
+            netProfit,
+            partner1Name: settings.partner1Name || "নাহিদ হাসান",
+            partner1Share: p1Share,
+            partner1Amount,
+            partner2Name: settings.partner2Name || "পার্টনার",
+            partner2Share: p2Share,
+            partner2Amount,
+            status: "SETTLED",
+            notes,
+            settledByName: ctx.user.name || "অ্যাডমিন",
+            settledByUserId: ctx.user.id,
+          },
+        });
 
-    if (paddyReceipts.length > 0) {
-      await tx.rentedMillPaddyReceipt.updateMany({
-        where: { id: { in: paddyReceipts.map((r) => r.id) } },
-        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
-      });
-    }
+        if (paddyReceipts.length > 0) {
+          await tx.rentedMillPaddyReceipt.updateMany({
+            where: { id: { in: paddyReceipts.map((r) => r.id) } },
+            data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
+          });
+        }
 
-    if (bills.length > 0) {
-      await tx.rentedMillBill.updateMany({
-        where: { id: { in: bills.map((b) => b.id) } },
-        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
-      });
-    }
+        if (bills.length > 0) {
+          await tx.rentedMillBill.updateMany({
+            where: { id: { in: bills.map((b) => b.id) } },
+            data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
+          });
+        }
 
-    if (byproductSales.length > 0) {
-      await tx.rentedMillByproductSale.updateMany({
-        where: { id: { in: byproductSales.map((s) => s.id) } },
-        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
-      });
-    }
+        if (byproductSales.length > 0) {
+          await tx.rentedMillByproductSale.updateMany({
+            where: { id: { in: byproductSales.map((s) => s.id) } },
+            data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
+          });
+        }
 
-    if (expenses.length > 0) {
-      await tx.rentedMillExpense.updateMany({
-        where: { id: { in: expenses.map((e) => e.id) } },
-        data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
-      });
-    }
+        if (expenses.length > 0) {
+          await tx.rentedMillExpense.updateMany({
+            where: { id: { in: expenses.map((e) => e.id) } },
+            data: { settlementId: s.id, isSettled: true, status: "APPROVED" },
+          });
+        }
 
-    return s;
-  });
+        return s;
+      })
+  );
 
   revalidatePath("/rented-mill", "layout");
   return {
@@ -1540,116 +1764,134 @@ export async function deleteRentedMillBankAccountAction(id: string) {
 }
 
 export async function createFundTransactionAction(formData: FormData) {
-  const { ctx, role } = await checkWriteAccess();
+  try {
+    const { ctx, role } = await checkWriteAccess();
 
-  const partyType = String(formData.get("partyType") || "BANK") as "BANK" | "OWNER_1" | "OWNER_2";
-  const partnerName = String(formData.get("partnerName") || "").trim() || null;
-  const transactionType = String(formData.get("transactionType") || "DEPOSIT") as "DEPOSIT" | "WITHDRAW";
-  const medium = String(formData.get("medium") || "CASH") as "CASH" | "BANK";
-  const bankAccountId = String(formData.get("bankAccountId") || "").trim() || null;
-  const amount = parseFloat(String(formData.get("amount") || "0")) || 0;
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(`${dateStr}T12:00:00`) : new Date();
-  const reference = String(formData.get("reference") || "").trim() || null;
+    const partyType = String(formData.get("partyType") || "BANK") as "BANK" | "OWNER_1" | "OWNER_2";
+    const partnerName = String(formData.get("partnerName") || "").trim() || null;
+    const transactionType = String(formData.get("transactionType") || "DEPOSIT") as "DEPOSIT" | "WITHDRAW";
+    const medium = String(formData.get("medium") || "CASH") as "CASH" | "BANK";
+    const bankAccountId = String(formData.get("bankAccountId") || "").trim() || null;
+    const amount = parseSafeFloat(formData.get("amount"), 0);
+    const date = parseSafeDate(formData.get("date"));
+    const reference = String(formData.get("reference") || "").trim() || null;
 
-  if (amount <= 0) {
-    throw new Error("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    if (amount <= 0) {
+      return { ok: false as const, message: "টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    if (partyType === "BANK" && !bankAccountId) {
+      return { ok: false as const, message: "ব্যাংক লেনদেনের জন্য ব্যাংক অ্যাকাউন্ট নির্বাচন করা আবশ্যক।" };
+    }
+    if (medium === "BANK" && !bankAccountId) {
+      return { ok: false as const, message: "ব্যাংক মাধ্যমে লেনদেনের জন্য ব্যাংক অ্যাকাউন্ট নির্বাচন করা আবশ্যক।" };
+    }
+
+    const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
+
+    const { record: tx } = await createWithUniqueCode(
+      async () =>
+        (await prisma.rentedMillFundTransaction.findMany({ select: { transactionNo: true } })).map(
+          (r) => r.transactionNo
+        ),
+      "RFT-",
+      (transactionNo) =>
+        prisma.rentedMillFundTransaction.create({
+          data: {
+            transactionNo,
+            date,
+            partyType,
+            partnerName,
+            transactionType,
+            medium,
+            bankAccountId,
+            amount,
+            reference,
+            status,
+            createdByName: ctx.user.name || "হিসাবরক্ষক",
+            createdByUserId: ctx.user.id,
+            ...(status === "APPROVED"
+              ? {
+                  approvedByName: ctx.user.name,
+                  approvedByUserId: ctx.user.id,
+                  approvedAt: new Date(),
+                }
+              : {}),
+          },
+        })
+    );
+
+    if (bankAccountId) {
+      await recomputeBankBalance(bankAccountId);
+    }
+
+    revalidatePath("/rented-mill", "layout");
+    return {
+      ok: true as const,
+      message:
+        status === "APPROVED"
+          ? "তহবিল লেনদেন সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।"
+          : `তহবিল লেনদেন (${tx.transactionNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`,
+      tx,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "তহবিল লেনদেন সংরক্ষণ করতে সমস্যা হয়েছে।"),
+    };
   }
-
-  if (partyType === "BANK" && !bankAccountId) {
-    throw new Error("ব্যাংক লেনদেনের জন্য ব্যাংক অ্যাকাউন্ট নির্বাচন করা আবশ্যক।");
-  }
-  if (medium === "BANK" && !bankAccountId) {
-    throw new Error("ব্যাংক মাধ্যমে লেনদেনের জন্য ব্যাংক অ্যাকাউন্ট নির্বাচন করা আবশ্যক।");
-  }
-
-  const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
-  const count = await prisma.rentedMillFundTransaction.count();
-  const transactionNo = `RFT-${(count + 1).toString().padStart(4, "0")}`;
-
-  const tx = await prisma.rentedMillFundTransaction.create({
-    data: {
-      transactionNo,
-      date,
-      partyType,
-      partnerName,
-      transactionType,
-      medium,
-      bankAccountId,
-      amount,
-      reference,
-      status,
-      createdByName: ctx.user.name || "হিসাবরক্ষক",
-      createdByUserId: ctx.user.id,
-      ...(status === "APPROVED"
-        ? {
-            approvedByName: ctx.user.name,
-            approvedByUserId: ctx.user.id,
-            approvedAt: new Date(),
-          }
-        : {}),
-    },
-  });
-
-  if (bankAccountId) {
-    await recomputeBankBalance(bankAccountId);
-  }
-
-  revalidatePath("/rented-mill", "layout");
-  return {
-    ok: true,
-    message:
-      status === "APPROVED"
-        ? "তহবিল লেনদেন সফলভাবে সংরক্ষিত ও অনুমোদিত হয়েছে।"
-        : `তহবিল লেনদেন (${tx.transactionNo}) তাৎক্ষণিকভাবে হিসাবে যুক্ত হয়েছে এবং অনুমোদনের অপেক্ষায় রয়েছে।`,
-    tx,
-  };
 }
 
 export async function updateFundTransactionAction(formData: FormData) {
-  const id = String(formData.get("id") || "").trim();
-  const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
-  if (!tx) throw new Error("লেনদেনটি পাওয়া যায়নি।");
+  try {
+    const id = String(formData.get("id") || "").trim();
+    const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
+    if (!tx) return { ok: false as const, message: "লেনদেনটি পাওয়া যায়নি।" };
 
-  await checkEditOrDeleteAccess(tx.status);
+    await checkEditOrDeleteAccess(tx.status);
 
-  const partyType = String(formData.get("partyType") || tx.partyType) as "BANK" | "OWNER_1" | "OWNER_2";
-  const partnerName = String(formData.get("partnerName") || "").trim() || null;
-  const transactionType = String(formData.get("transactionType") || tx.transactionType) as "DEPOSIT" | "WITHDRAW";
-  const medium = String(formData.get("medium") || tx.medium) as "CASH" | "BANK";
-  const bankAccountId = String(formData.get("bankAccountId") || "").trim() || null;
-  const amount = parseFloat(String(formData.get("amount") || String(tx.amount))) || 0;
-  const dateStr = String(formData.get("date") || "").trim();
-  const date = dateStr ? new Date(`${dateStr}T12:00:00`) : tx.date;
-  const reference = String(formData.get("reference") || "").trim() || null;
+    const partyType = String(formData.get("partyType") || tx.partyType) as "BANK" | "OWNER_1" | "OWNER_2";
+    const partnerName = String(formData.get("partnerName") || "").trim() || null;
+    const transactionType = String(formData.get("transactionType") || tx.transactionType) as "DEPOSIT" | "WITHDRAW";
+    const medium = String(formData.get("medium") || tx.medium) as "CASH" | "BANK";
+    const bankAccountId = String(formData.get("bankAccountId") || "").trim() || null;
+    const amount = parseSafeFloat(formData.get("amount") || String(tx.amount), 0);
+    const date = parseSafeDate(formData.get("date"), tx.date);
+    const reference = String(formData.get("reference") || "").trim() || null;
 
-  if (amount <= 0) {
-    throw new Error("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    if (amount <= 0) {
+      return { ok: false as const, message: "টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
+    }
+
+    const oldBankAccountId = tx.bankAccountId;
+
+    await prisma.rentedMillFundTransaction.update({
+      where: { id },
+      data: {
+        partyType,
+        partnerName,
+        transactionType,
+        medium,
+        bankAccountId,
+        amount,
+        date,
+        reference,
+      },
+    });
+
+    if (tx.status !== "REJECTED") {
+      if (oldBankAccountId) await recomputeBankBalance(oldBankAccountId);
+      if (bankAccountId && bankAccountId !== oldBankAccountId) await recomputeBankBalance(bankAccountId);
+    }
+
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: "তহবিল লেনদেন সফলভাবে হালনাগাদ করা হয়েছে।" };
+  } catch (err) {
+    return {
+      ok: false as const,
+      message: extractActionError(err, "তহবিল লেনদেন হালনাগাদ করতে সমস্যা হয়েছে।"),
+    };
   }
-
-  const oldBankAccountId = tx.bankAccountId;
-
-  await prisma.rentedMillFundTransaction.update({
-    where: { id },
-    data: {
-      partyType,
-      partnerName,
-      transactionType,
-      medium,
-      bankAccountId,
-      amount,
-      date,
-      reference,
-    },
-  });
-
-  if (tx.status !== "REJECTED") {
-    if (oldBankAccountId) await recomputeBankBalance(oldBankAccountId);
-    if (bankAccountId && bankAccountId !== oldBankAccountId) await recomputeBankBalance(bankAccountId);
-  }
-
-  revalidatePath("/rented-mill", "layout");
-  return { ok: true, message: "তহবিল লেনদেন সফলভাবে হালনাগাদ করা হয়েছে।" };
 }
 
 export async function deleteFundTransactionAction(id: string) {

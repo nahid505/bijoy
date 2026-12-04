@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createRentedMillExpenseAction } from "@/server/actions/rented-mill";
 import {
@@ -8,7 +8,7 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   type RentedMillRole,
 } from "@/lib/rented-mill-types";
-import { formatBnCurrency } from "@/lib/format";
+import { formatBnCurrency, toDateInput } from "@/lib/format";
 import { ExpenseCategoryModal } from "../expense-category-modal";
 
 export function ExpensesClient({
@@ -27,10 +27,6 @@ export function ExpensesClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  if (role === "PARTNER") {
-    return null;
-  }
-
   const [categoryList, setCategoryList] = useState<string[]>(
     expenseCategories && expenseCategories.length > 0
       ? expenseCategories
@@ -41,10 +37,20 @@ export function ExpensesClient({
       ? expenseCategories[0]
       : EXPENSE_CATEGORIES[0]
   );
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(() => toDateInput());
   const [amount, setAmount] = useState<number | "">(monthlyRent);
   const [description, setDescription] = useState("");
   const [paidTo, setPaidTo] = useState("");
+
+  useEffect(() => {
+    if (expenseCategories && expenseCategories.length > 0) {
+      setCategoryList(expenseCategories);
+    }
+  }, [expenseCategories]);
+
+  if (role === "PARTNER") {
+    return null;
+  }
 
   function handleCategoryChange(cat: string) {
     setCategory(cat);
@@ -81,9 +87,11 @@ export function ExpensesClient({
         setPaidTo("");
         setAmount(monthlyRent);
         router.refresh();
+      } else {
+        setErrorMsg(res.message || "খরচ সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "খরচ সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setErrorMsg(err?.message || "খরচ সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -124,38 +132,38 @@ export function ExpensesClient({
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
           <form
             id="expense-modal-form"
             onSubmit={handleSubmit}
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
             {/* Header (Fixed) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
               <h3 className="text-base sm:text-lg font-bold text-ink-900 flex items-center gap-2">
                 <span>💸</span> মিল ভাড়া ও খরচ এন্ট্রি
               </h3>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Body (Scrollable) */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-4">
               {errorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>⚠️</span>
-                    <span>{errorMsg}</span>
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    <span className="shrink-0">⚠️</span>
+                    <span className="min-w-0 break-words">{errorMsg}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setErrorMsg(null)}
-                    className="text-red-500 hover:text-red-800 text-sm font-bold"
+                    className="text-red-500 hover:text-red-800 text-sm font-bold shrink-0"
                   >
                     ✕
                   </button>
@@ -164,14 +172,14 @@ export function ExpensesClient({
 
               {/* খরচের খাত নির্বাচন */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-xs font-semibold text-ink-800">
                     খরচের খাত <span className="text-red-500">*</span>
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowCategoryModal(true)}
-                    className="text-[11px] text-rose-600 font-semibold hover:underline flex items-center gap-1"
+                    className="text-[11px] text-rose-600 font-semibold hover:underline flex items-center gap-1 shrink-0"
                   >
                     <span>➕</span> নতুন খতিয়ান
                   </button>
@@ -190,8 +198,8 @@ export function ExpensesClient({
               </div>
 
               {/* তারিখ ও টাকার পরিমাণ */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     খরচের তারিখ <span className="text-red-500">*</span>
                   </label>
@@ -200,10 +208,10 @@ export function ExpensesClient({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs focus:border-brand-500 focus:outline-none"
+                    className="w-full min-w-0 rounded-md border border-rule bg-white px-3 py-2 text-xs focus:border-brand-500 focus:outline-none"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-ink-800 mb-1">
                     টাকার পরিমাণ (৳) <span className="text-red-500">*</span>
                   </label>
@@ -215,7 +223,7 @@ export function ExpensesClient({
                     placeholder="টাকা লিখুন"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
-                    className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900 focus:border-brand-500 focus:outline-none"
+                    className="w-full min-w-0 rounded-md border border-rule bg-white px-3 py-2 text-xs font-bold text-ink-900 focus:border-brand-500 focus:outline-none"
                   />
                 </div>
               </div>

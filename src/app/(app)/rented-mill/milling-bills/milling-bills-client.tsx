@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createPartyPaymentAction } from "@/server/actions/rented-mill";
 import type { RentedMillRole } from "@/lib/rented-mill-types";
+import { toDateInput } from "@/lib/format";
 
 interface PartyOption {
   id: string;
@@ -19,20 +21,21 @@ export function MillingBillsClient({
   parties: PartyOption[];
   role?: RentedMillRole;
 }) {
+  const router = useRouter();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (role === "PARTNER") {
-    return null;
-  }
-
   // Payment modal state
   const [paymentPartyId, setPaymentPartyId] = useState(parties[0]?.id || "");
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
+  const [paymentDate, setPaymentDate] = useState(() => toDateInput());
   const [paymentAmount, setPaymentAmount] = useState<number | "">("");
   const [paymentMethod, setPaymentMethod] = useState("নগদ");
   const [paymentNotes, setPaymentNotes] = useState("");
+
+  if (role === "PARTNER") {
+    return null;
+  }
 
   async function handlePaymentSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,9 +55,12 @@ export function MillingBillsClient({
         setShowPaymentModal(false);
         setPaymentAmount("");
         setPaymentNotes("");
+        router.refresh();
+      } else {
+        setErrorMsg(res.message || "পেমেন্ট সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "পেমেন্ট সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setErrorMsg(err?.message || "পেমেন্ট সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }

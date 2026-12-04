@@ -21,7 +21,18 @@ import {
   EXPENSE_CATEGORIES,
   DEFAULT_DRYER_NAMES,
 } from "@/lib/rented-mill-types";
-import { formatBnCurrency, toBn } from "@/lib/format";
+import { formatBnCurrency, toBn, toDateInput } from "@/lib/format";
+
+function toSafeDateInput(value: Date | string | null | undefined): string {
+  if (!value) return toDateInput();
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+      return trimmed.slice(0, 10);
+    }
+  }
+  return toDateInput(value);
+}
 
 // ─────────────────────────────────────────────────────────────
 // Reusable Action Buttons (Edit & Delete) with Role Protection
@@ -199,11 +210,7 @@ function EditPaddyReceiptForm({
   onSuccess: () => void;
 }) {
   const [partyId, setPartyId] = useState(receipt.partyId);
-  const [date, setDate] = useState(
-    typeof receipt.date === "string"
-      ? receipt.date.split("T")[0]
-      : new Date(receipt.date).toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => toSafeDateInput(receipt.date));
   const [receiptTime, setReceiptTime] = useState(receipt.receiptTime || "");
   const [paddyName, setPaddyName] = useState(receipt.paddyName || "ব্রি-২৮");
   const [juteBags, setJuteBags] = useState<number | "">(receipt.juteBags ?? 0);
@@ -259,9 +266,11 @@ function EditPaddyReceiptForm({
       if (res.ok) {
         onSuccess();
         onClose();
+      } else {
+        setErrorMsg(res.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -582,11 +591,7 @@ function EditDryerMillingForm({
   onSuccess: () => void;
 }) {
   const [partyId, setPartyId] = useState(entry.partyId);
-  const [date, setDate] = useState(
-    typeof entry.date === "string"
-      ? entry.date.split("T")[0]
-      : new Date(entry.date).toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => toSafeDateInput(entry.date));
   const [dryerNo, setDryerNo] = useState(entry.dryerNo);
   const [usedBags, setUsedBags] = useState<number | "">(entry.usedBags ?? 0);
   const [milledKg, setMilledKg] = useState<number | "">(entry.milledKg ?? 0);
@@ -623,9 +628,11 @@ function EditDryerMillingForm({
       if (res.ok) {
         onSuccess();
         onClose();
+      } else {
+        setErrorMsg(res.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -835,11 +842,7 @@ function EditPaymentForm({
   onSuccess: () => void;
 }) {
   const [partyId, setPartyId] = useState(payment.partyId);
-  const [date, setDate] = useState(
-    typeof payment.date === "string"
-      ? payment.date.split("T")[0]
-      : new Date(payment.date).toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => toSafeDateInput(payment.date));
   const [amount, setAmount] = useState<number | "">(payment.amount ?? 0);
   const [paymentMethod, setPaymentMethod] = useState(payment.paymentMethod || "নগদ");
   const [notes, setNotes] = useState(payment.notes || "");
@@ -873,9 +876,11 @@ function EditPaymentForm({
       if (res.ok) {
         onSuccess();
         onClose();
+      } else {
+        setErrorMsg(res.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -1061,16 +1066,15 @@ function EditExpenseForm({
   onSuccess: () => void;
 }) {
   const [category, setCategory] = useState(expense.category || EXPENSE_CATEGORIES[0]);
-  const [date, setDate] = useState(
-    typeof expense.date === "string"
-      ? expense.date.split("T")[0]
-      : new Date(expense.date).toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => toSafeDateInput(expense.date));
   const [amount, setAmount] = useState<number | "">(expense.amount ?? 0);
   const [paidTo, setPaidTo] = useState(expense.paidTo || "");
   const [description, setDescription] = useState(expense.description || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const categoryOptions = Array.from(
+    new Set([category, ...EXPENSE_CATEGORIES].filter(Boolean))
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -1095,22 +1099,24 @@ function EditExpenseForm({
       if (res.ok) {
         onSuccess();
         onClose();
+      } else {
+        setErrorMsg(res.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 bg-rose-50/60">
+        <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-5 sm:py-3.5 bg-rose-50/60">
           <div>
             <h3 className="text-base font-bold text-rose-900 flex items-center gap-2">
               <span>💸</span> খরচ এন্ট্রি সম্পাদনা ({expense.expenseNo})
@@ -1120,22 +1126,22 @@ function EditExpenseForm({
           <button
             type="button"
             onClick={onClose}
-            className="text-ink-400 hover:text-ink-700 text-lg font-bold p-1"
+            className="text-ink-400 hover:text-ink-700 text-lg font-bold p-1 shrink-0"
           >
             ✕
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs sm:text-sm">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4 space-y-4 text-xs sm:text-sm">
           {errorMsg && (
-            <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+            <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200 break-words">
               ⚠️ {errorMsg}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label className="block text-xs font-bold text-ink-800 mb-1">
                 খরচের খাত *
               </label>
@@ -1145,7 +1151,7 @@ function EditExpenseForm({
                 className="input w-full text-xs"
                 required
               >
-                {EXPENSE_CATEGORIES.map((c) => (
+                {categoryOptions.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -1153,13 +1159,13 @@ function EditExpenseForm({
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-bold text-ink-800 mb-1">তারিখ *</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="input w-full text-xs"
+                className="input w-full min-w-0 text-xs"
                 required
               />
             </div>
@@ -1289,11 +1295,7 @@ function EditMillingBillForm({
   onSuccess: () => void;
 }) {
   const [partyId, setPartyId] = useState(bill.partyId);
-  const [date, setDate] = useState(
-    typeof bill.date === "string"
-      ? bill.date.split("T")[0]
-      : new Date(bill.date).toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => toSafeDateInput(bill.date));
   const [paddyQuantity, setPaddyQuantity] = useState<number | "">(bill.paddyQuantity ?? 0);
   const [unit, setUnit] = useState(bill.unit || "বস্তা");
   const [millingRate, setMillingRate] = useState<number | "">(bill.millingRate ?? 100);
@@ -1336,9 +1338,11 @@ function EditMillingBillForm({
       if (res.ok) {
         onSuccess();
         onClose();
+      } else {
+        setErrorMsg(res.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -1577,11 +1581,7 @@ function EditByproductSaleForm({
   const [customerName, setCustomerName] = useState(sale.customerName || "");
   const [customerPhone, setCustomerPhone] = useState(sale.customerPhone || "");
   const [productType, setProductType] = useState(sale.productType || "ভুষি");
-  const [date, setDate] = useState(
-    typeof sale.date === "string"
-      ? sale.date.split("T")[0]
-      : new Date(sale.date).toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => toSafeDateInput(sale.date));
   const [quantity, setQuantity] = useState<number | "">(sale.quantity ?? 0);
   const [unit, setUnit] = useState(sale.unit || "কেজি");
   const [rate, setRate] = useState<number | "">(sale.rate ?? 0);
@@ -1626,9 +1626,11 @@ function EditByproductSaleForm({
       if (res.ok) {
         onSuccess();
         onClose();
+      } else {
+        setErrorMsg(res.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "হালনাগাদ করতে ব্যর্থ হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }

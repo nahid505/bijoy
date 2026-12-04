@@ -37,22 +37,24 @@ export function ExpenseCategoryModal({
         onSaved(res.category, res.categories);
         setNewCatName("");
         onClose();
+      } else {
+        setErrorMsg(res.message || "খাত যুক্ত করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "খাত যুক্ত করতে সমস্যা হয়েছে।");
+      setErrorMsg(err?.message || "খাত যুক্ত করতে সমস্যা হয়েছে।");
     } finally {
       setIsSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-3 sm:p-4">
+      <div className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* Header (Fixed) */}
-        <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4 bg-rose-50/60">
-          <div className="flex items-center gap-2">
-            <span className="text-lg">📋</span>
-            <div>
+        <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4 bg-rose-50/60">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-lg shrink-0">📋</span>
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-rose-950">
                 নতুন খরচের খাত / খতিয়ান যোগ
               </h3>
@@ -64,22 +66,22 @@ export function ExpenseCategoryModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+            className="text-slate-400 hover:text-slate-600 text-lg font-bold shrink-0"
           >
             ✕
           </button>
         </div>
 
         {/* Body (Scrollable) */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-          <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4 text-xs sm:text-sm">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-4 text-xs sm:text-sm">
             {errorMsg && (
-              <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-center justify-between">
-                <span>⚠️ {errorMsg}</span>
+              <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
+                <span className="min-w-0 flex-1 break-words">⚠️ {errorMsg}</span>
                 <button
                   type="button"
                   onClick={() => setErrorMsg(null)}
-                  className="text-red-500 hover:text-red-800 font-bold ml-2"
+                  className="text-red-500 hover:text-red-800 font-bold shrink-0"
                 >
                   ✕
                 </button>

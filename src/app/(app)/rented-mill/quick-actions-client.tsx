@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   createPartyPaymentAction,
@@ -16,7 +16,7 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_DRYER_NAMES,
 } from "@/lib/rented-mill-types";
-import { formatBnCurrency, toBn, getBengaliDateLabel } from "@/lib/format";
+import { formatBnCurrency, toBn, getBengaliDateLabel, toDateInput } from "@/lib/format";
 import { DryerManagerModal } from "./dryer-manager-modal";
 import { ExpenseCategoryModal } from "./expense-category-modal";
 import {
@@ -100,6 +100,7 @@ export function QuickActionsClient({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [modalErrorMsg, setModalErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Dryer list & modal state
@@ -116,9 +117,21 @@ export function QuickActionsClient({
   );
   const [showCategoryManager, setShowCategoryManager] = useState(false);
 
+  useEffect(() => {
+    if (dryerNames && dryerNames.length > 0) {
+      setDryerList(dryerNames);
+    }
+  }, [dryerNames]);
+
+  useEffect(() => {
+    if (expenseCategories && expenseCategories.length > 0) {
+      setCategoryList(expenseCategories);
+    }
+  }, [expenseCategories]);
+
   // Modal 1: Cash Receive State
   const [cashPartyId, setCashPartyId] = useState("");
-  const [cashDate, setCashDate] = useState(new Date().toISOString().split("T")[0]);
+  const [cashDate, setCashDate] = useState(() => toDateInput());
   const [cashAmount, setCashAmount] = useState<number | "">("");
   const [cashMethod, setCashMethod] = useState("নগদ");
   const [cashNotes, setCashNotes] = useState("");
@@ -129,7 +142,7 @@ export function QuickActionsClient({
       ? expenseCategories[0]
       : EXPENSE_CATEGORIES[0]
   );
-  const [expDate, setExpDate] = useState(new Date().toISOString().split("T")[0]);
+  const [expDate, setExpDate] = useState(() => toDateInput());
   const [expAmount, setExpAmount] = useState<number | "">("");
   const [expPaidTo, setExpPaidTo] = useState("");
   const [expDescription, setExpDescription] = useState("");
@@ -139,7 +152,7 @@ export function QuickActionsClient({
   const [isNewPaddyParty, setIsNewPaddyParty] = useState(false);
   const [newPartyName, setNewPartyName] = useState("");
   const [newPartyPhone, setNewPartyPhone] = useState("");
-  const [paddyDate, setPaddyDate] = useState(new Date().toISOString().split("T")[0]);
+  const [paddyDate, setPaddyDate] = useState(() => toDateInput());
   const [paddyTime, setPaddyTime] = useState("");
   const [paddyName, setPaddyName] = useState("ব্রি-২৮");
   const [juteBags, setJuteBags] = useState<number | "">("");
@@ -164,7 +177,7 @@ export function QuickActionsClient({
 
   // Modal 4: Dryer Milling State
   const [dryerPartyId, setDryerPartyId] = useState(parties[0]?.id || "");
-  const [dryerDate, setDryerDate] = useState(new Date().toISOString().split("T")[0]);
+  const [dryerDate, setDryerDate] = useState(() => toDateInput());
   const [dryerNo, setDryerNo] = useState(() => dryerList[0] || "ডায়ার-১");
   const [dryerUsedBags, setDryerUsedBags] = useState<number | "">("");
   const [dryerMilledKg, setDryerMilledKg] = useState<number | "">("");
@@ -178,16 +191,16 @@ export function QuickActionsClient({
   async function handleCashSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!cashPartyId) {
-      setErrorMsg("অনুগ্রহ করে একটি পার্টি নির্বাচন করুন। পার্টির নাম ছাড়া জমা গ্রহণ করা যাবে না।");
+      setModalErrorMsg("অনুগ্রহ করে একটি পার্টি নির্বাচন করুন। পার্টির নাম ছাড়া জমা গ্রহণ করা যাবে না।");
       return;
     }
     const amt = typeof cashAmount === "number" ? cashAmount : 0;
     if (amt <= 0) {
-      setErrorMsg("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+      setModalErrorMsg("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
       return;
     }
     setIsSubmitting(true);
-    setErrorMsg(null);
+    setModalErrorMsg(null);
     try {
       const fd = new FormData();
       fd.append("partyId", cashPartyId);
@@ -204,9 +217,11 @@ export function QuickActionsClient({
         setCashAmount("");
         setCashNotes("");
         router.refresh();
+      } else {
+        setModalErrorMsg(res.message || "ক্যাশ গ্রহণ সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "ক্যাশ গ্রহণ সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setModalErrorMsg(err?.message || "ক্যাশ গ্রহণ সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -217,11 +232,11 @@ export function QuickActionsClient({
     e.preventDefault();
     const amt = typeof expAmount === "number" ? expAmount : parseFloat(String(expAmount || "0")) || 0;
     if (amt <= 0) {
-      setErrorMsg("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+      setModalErrorMsg("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
       return;
     }
     setIsSubmitting(true);
-    setErrorMsg(null);
+    setModalErrorMsg(null);
     try {
       const fd = new FormData();
       fd.append("category", expCategory);
@@ -238,9 +253,11 @@ export function QuickActionsClient({
         setExpPaidTo("");
         setExpDescription("");
         router.refresh();
+      } else {
+        setModalErrorMsg(res.message || "খরচ এন্ট্রি সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "খরচ এন্ট্রি সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setModalErrorMsg(err?.message || "খরচ এন্ট্রি সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -250,7 +267,7 @@ export function QuickActionsClient({
   async function handlePaddySubmit(e: React.FormEvent) {
     e.preventDefault();
     setIsSubmitting(true);
-    setErrorMsg(null);
+    setModalErrorMsg(null);
     try {
       const fd = new FormData();
       fd.append("partyId", paddyPartyId);
@@ -284,9 +301,11 @@ export function QuickActionsClient({
         setIsNewPaddyParty(false);
         setNewPartyName("");
         router.refresh();
+      } else {
+        setModalErrorMsg(res.message || "ধান প্রাপ্তি সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "ধান প্রাপ্তি সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setModalErrorMsg(err?.message || "ধান প্রাপ্তি সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -296,7 +315,7 @@ export function QuickActionsClient({
   async function handleDryerSubmit(e: React.FormEvent) {
     e.preventDefault();
     setIsSubmitting(true);
-    setErrorMsg(null);
+    setModalErrorMsg(null);
     try {
       const fd = new FormData();
       fd.append("partyId", dryerPartyId);
@@ -314,9 +333,11 @@ export function QuickActionsClient({
         setDryerMilledKg("");
         setDryerNotes("");
         router.refresh();
+      } else {
+        setModalErrorMsg(res.message || "ডায়ার ছাটাই সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "ডায়ার ছাটাই সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setModalErrorMsg(err?.message || "ডায়ার ছাটাই সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }
@@ -331,9 +352,11 @@ export function QuickActionsClient({
       if (res.ok) {
         setSuccessMsg(res.message);
         router.refresh();
+      } else {
+        setErrorMsg(res.message || "অনুমোদন ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "অনুমোদন ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "অনুমোদন ব্যর্থ হয়েছে।");
     } finally {
       setProcessingId(null);
     }
@@ -349,9 +372,11 @@ export function QuickActionsClient({
       if (res.ok) {
         setSuccessMsg(res.message);
         router.refresh();
+      } else {
+        setErrorMsg(res.message || "বাতিল ব্যর্থ হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "বাতিল ব্যর্থ হয়েছে।");
+      setErrorMsg(err?.message || "বাতিল ব্যর্থ হয়েছে।");
     } finally {
       setProcessingId(null);
     }
@@ -412,8 +437,10 @@ export function QuickActionsClient({
             onClick={() => {
               if (role === "PARTNER") return;
               setErrorMsg(null);
+              setModalErrorMsg(null);
               setSuccessMsg(null);
               setCashPartyId("");
+              setCashDate(toDateInput());
               setActiveModal("CASH");
             }}
             className={`rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 p-4 text-white shadow-sm transition-all duration-150 ${
@@ -453,9 +480,10 @@ export function QuickActionsClient({
             onClick={() => {
               if (role === "PARTNER") return;
               setErrorMsg(null);
+              setModalErrorMsg(null);
               setSuccessMsg(null);
               setExpCategory(categoryList[0] || EXPENSE_CATEGORIES[0]);
-              setExpDate(new Date().toISOString().split("T")[0]);
+              setExpDate(toDateInput());
               setExpAmount("");
               setExpPaidTo("");
               setExpDescription("");
@@ -498,7 +526,9 @@ export function QuickActionsClient({
             onClick={() => {
               if (role === "PARTNER") return;
               setErrorMsg(null);
+              setModalErrorMsg(null);
               setSuccessMsg(null);
+              setPaddyDate(toDateInput());
               setActiveModal("PADDY");
             }}
             className={`rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-4 text-white shadow-sm transition-all duration-150 ${
@@ -538,7 +568,9 @@ export function QuickActionsClient({
             onClick={() => {
               if (role === "PARTNER") return;
               setErrorMsg(null);
+              setModalErrorMsg(null);
               setSuccessMsg(null);
+              setDryerDate(toDateInput());
               setActiveModal("DRYER");
             }}
             className={`rounded-2xl bg-gradient-to-br from-amber-600 to-amber-800 p-4 text-white shadow-sm transition-all duration-150 ${
@@ -759,7 +791,7 @@ export function QuickActionsClient({
                   {pendingItems.map((item) => (
                     <tr key={`${item.type}-${item.id}`} className="hover:bg-amber-100/40">
                       <td className="py-2.5 px-3 whitespace-nowrap text-ink-800">
-                        {getBengaliDateLabel(new Date(item.date))}
+                        {getBengaliDateLabel(item.date)}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span className="rounded bg-amber-200/80 px-2 py-0.5 text-[11px] font-bold text-amber-950">
@@ -774,7 +806,7 @@ export function QuickActionsClient({
                         <div className="text-[11px] text-ink-600">{item.details}</div>
                       </td>
                       <td className="py-2.5 px-3 text-right whitespace-nowrap font-bold text-ink-900">
-                        {item.amount !== undefined ? formatBnCurrency(item.amount) : "—"}
+                        {item.amount !== undefined && item.amount !== null ? formatBnCurrency(item.amount) : "—"}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap text-ink-700">
                         <span className="text-xs font-semibold">{item.createdByName}</span>
@@ -844,38 +876,41 @@ export function QuickActionsClient({
 
       {/* MODAL 1: Receive Cash */}
       {activeModal === "CASH" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
           <form
             id="dashboard-cash-modal-form"
             onSubmit={handleCashSubmit}
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
             {/* Header (Fixed) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
               <h3 className="text-base font-bold text-emerald-900 flex items-center gap-2">
                 <span>💵</span> রিসিভ ক্যাশ (টাকা জমা এন্ট্রি)
               </h3>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
-                className="text-ink-400 hover:text-ink-700 text-lg font-bold"
+                onClick={() => {
+                  setModalErrorMsg(null);
+                  setActiveModal(null);
+                }}
+                className="text-ink-400 hover:text-ink-700 text-lg font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Body (Scrollable) */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-3.5 text-xs sm:text-sm">
-              {errorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>⚠️</span>
-                    <span>{errorMsg}</span>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-3.5 text-xs sm:text-sm">
+              {modalErrorMsg && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    <span className="shrink-0">⚠️</span>
+                    <span className="min-w-0 break-words">{modalErrorMsg}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setErrorMsg(null)}
-                    className="text-red-500 hover:text-red-800 text-sm font-bold"
+                    onClick={() => setModalErrorMsg(null)}
+                    className="text-red-500 hover:text-red-800 text-sm font-bold shrink-0"
                   >
                     ✕
                   </button>
@@ -904,23 +939,23 @@ export function QuickActionsClient({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="min-w-0">
                   <label className="mb-1 block font-semibold text-ink-700">জমার তারিখ *</label>
                   <input
                     type="date"
                     value={cashDate}
                     onChange={(e) => setCashDate(e.target.value)}
-                    className="input w-full"
+                    className="input w-full min-w-0"
                     required
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="mb-1 block font-semibold text-ink-700">জমার মাধ্যম</label>
                   <select
                     value={cashMethod}
                     onChange={(e) => setCashMethod(e.target.value)}
-                    className="input w-full"
+                    className="input w-full min-w-0"
                   >
                     <option value="নগদ">নগদ (Cash)</option>
                     <option value="ব্যাংক">ব্যাংক একাউন্ট</option>
@@ -958,10 +993,13 @@ export function QuickActionsClient({
             </div>
 
             {/* Footer (Fixed) */}
-            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-5 py-3 sm:px-6">
+            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-4 py-3 sm:px-6">
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setModalErrorMsg(null);
+                  setActiveModal(null);
+                }}
                 className="btn-outline text-xs"
                 disabled={isSubmitting}
               >
@@ -982,38 +1020,41 @@ export function QuickActionsClient({
 
       {/* MODAL 2: Expense & Payment */}
       {activeModal === "EXPENSE" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
           <form
             id="dashboard-expense-modal-form"
             onSubmit={handleExpenseSubmit}
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
             {/* Header (Fixed) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
               <h3 className="text-base font-bold text-rose-900 flex items-center gap-2">
                 <span>💸</span> মিল ভাড়া ও খরচ এন্ট্রি
               </h3>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
-                className="text-ink-400 hover:text-ink-700 text-lg font-bold"
+                onClick={() => {
+                  setModalErrorMsg(null);
+                  setActiveModal(null);
+                }}
+                className="text-ink-400 hover:text-ink-700 text-lg font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Body (Scrollable) */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-3.5 text-xs sm:text-sm">
-              {errorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>⚠️</span>
-                    <span>{errorMsg}</span>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-3.5 text-xs sm:text-sm">
+              {modalErrorMsg && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    <span className="shrink-0">⚠️</span>
+                    <span className="min-w-0 break-words">{modalErrorMsg}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setErrorMsg(null)}
-                    className="text-red-500 hover:text-red-800 text-sm font-bold"
+                    onClick={() => setModalErrorMsg(null)}
+                    className="text-red-500 hover:text-red-800 text-sm font-bold shrink-0"
                   >
                     ✕
                   </button>
@@ -1021,12 +1062,12 @@ export function QuickActionsClient({
               )}
 
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="font-semibold text-ink-700">খরচের খাত *</label>
                   <button
                     type="button"
                     onClick={() => setShowCategoryManager(true)}
-                    className="text-[11px] text-rose-600 font-semibold hover:underline flex items-center gap-1"
+                    className="text-[11px] text-rose-600 font-semibold hover:underline flex items-center gap-1 shrink-0"
                   >
                     <span>➕</span> নতুন খতিয়ান
                   </button>
@@ -1045,18 +1086,18 @@ export function QuickActionsClient({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="min-w-0">
                   <label className="mb-1 block font-semibold text-ink-700">খরচের তারিখ *</label>
                   <input
                     type="date"
                     value={expDate}
                     onChange={(e) => setExpDate(e.target.value)}
-                    className="input w-full"
+                    className="input w-full min-w-0"
                     required
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
                   <input
                     type="number"
@@ -1065,7 +1106,7 @@ export function QuickActionsClient({
                     placeholder="যেমন: ২৫০০"
                     value={expAmount}
                     onChange={(e) => setExpAmount(e.target.value === "" ? "" : parseFloat(e.target.value))}
-                    className="input w-full font-bold text-rose-800 text-base"
+                    className="input w-full min-w-0 font-bold text-rose-800 text-base"
                     required
                   />
                 </div>
@@ -1095,10 +1136,13 @@ export function QuickActionsClient({
             </div>
 
             {/* Footer (Fixed) */}
-            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-5 py-3 sm:px-6">
+            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-4 py-3 sm:px-6">
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
+                onClick={() => {
+                  setModalErrorMsg(null);
+                  setActiveModal(null);
+                }}
                 className="btn-outline text-xs"
                 disabled={isSubmitting}
               >
@@ -1119,38 +1163,41 @@ export function QuickActionsClient({
 
       {/* MODAL 3: Paddy Receipt */}
       {activeModal === "PADDY" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
           <form
             id="dashboard-paddy-modal-form"
             onSubmit={handlePaddySubmit}
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
             {/* Header (Fixed) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
               <h3 className="text-base font-bold text-blue-900 flex items-center gap-2">
                 <span>🌾</span> নতুন ধান প্রাপ্তি ও স্কেল এন্ট্রি
               </h3>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
-                className="text-ink-400 hover:text-ink-700 text-lg font-bold"
+                onClick={() => {
+                  setModalErrorMsg(null);
+                  setActiveModal(null);
+                }}
+                className="text-ink-400 hover:text-ink-700 text-lg font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Body (Scrollable) */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-3.5 text-xs sm:text-sm">
-              {errorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>⚠️</span>
-                    <span>{errorMsg}</span>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-3.5 text-xs sm:text-sm">
+              {modalErrorMsg && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    <span className="shrink-0">⚠️</span>
+                    <span className="min-w-0 break-words">{modalErrorMsg}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setErrorMsg(null)}
-                    className="text-red-500 hover:text-red-800 text-sm font-bold"
+                    onClick={() => setModalErrorMsg(null)}
+                    className="text-red-500 hover:text-red-800 text-sm font-bold shrink-0"
                   >
                     ✕
                   </button>
@@ -1413,38 +1460,41 @@ export function QuickActionsClient({
 
       {/* MODAL 4: Dryer Milling */}
       {activeModal === "DRYER" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
           <form
             id="dashboard-dryer-modal-form"
             onSubmit={handleDryerSubmit}
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
             {/* Header (Fixed) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
               <h3 className="text-base font-bold text-amber-900 flex items-center gap-2">
                 <span>♨️</span> ডায়ার ও ছাটাই এন্ট্রি
               </h3>
               <button
                 type="button"
-                onClick={() => setActiveModal(null)}
-                className="text-ink-400 hover:text-ink-700 text-lg font-bold"
+                onClick={() => {
+                  setModalErrorMsg(null);
+                  setActiveModal(null);
+                }}
+                className="text-ink-400 hover:text-ink-700 text-lg font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Body (Scrollable) */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-3.5 text-xs sm:text-sm">
-              {errorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>⚠️</span>
-                    <span>{errorMsg}</span>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-3.5 text-xs sm:text-sm">
+              {modalErrorMsg && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    <span className="shrink-0">⚠️</span>
+                    <span className="min-w-0 break-words">{modalErrorMsg}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setErrorMsg(null)}
-                    className="text-red-500 hover:text-red-800 text-sm font-bold"
+                    onClick={() => setModalErrorMsg(null)}
+                    className="text-red-500 hover:text-red-800 text-sm font-bold shrink-0"
                   >
                     ✕
                   </button>

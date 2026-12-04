@@ -1,28 +1,30 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createByproductSaleAction } from "@/server/actions/rented-mill";
 import type { RentedMillRole } from "@/lib/rented-mill-types";
-import { formatBnCurrency } from "@/lib/format";
+import { formatBnCurrency, toDateInput } from "@/lib/format";
 
 export function ByproductSaleClient({ role }: { role?: RentedMillRole }) {
+  const router = useRouter();
   const [showModal, setShowModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (role === "PARTNER") {
-    return null;
-  }
-
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [productType, setProductType] = useState("ভুষি");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(() => toDateInput());
   const [quantity, setQuantity] = useState<number | "">("");
   const [unit, setUnit] = useState("কেজি");
   const [rate, setRate] = useState<number | "">("");
   const [paidAmount, setPaidAmount] = useState<number | "">("");
   const [notes, setNotes] = useState("");
+
+  if (role === "PARTNER") {
+    return null;
+  }
 
   const q = typeof quantity === "number" ? quantity : 0;
   const r = typeof rate === "number" ? rate : 0;
@@ -56,9 +58,12 @@ export function ByproductSaleClient({ role }: { role?: RentedMillRole }) {
         setRate("");
         setPaidAmount("");
         setNotes("");
+        router.refresh();
+      } else {
+        setErrorMsg(res.message || "বিক্রয় সংরক্ষণ করতে সমস্যা হয়েছে।");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "বিক্রয় সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setErrorMsg(err?.message || "বিক্রয় সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
     }

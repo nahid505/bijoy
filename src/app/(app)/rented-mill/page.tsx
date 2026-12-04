@@ -330,89 +330,110 @@ export default async function RentedMillDashboardPage({
   const p2Withdrawals = p2Txs.filter((t) => t.transactionType === "WITHDRAW").reduce((s, t) => s + t.amount, 0);
   const partner2Net = p2Deposits - p2Withdrawals;
 
-  // Map pending approval items
+  // Map pending approval items safely with null/invalid-date guards
+  const safeTime = (d: Date | string | null | undefined): number => {
+    if (!d) return 0;
+    const t = new Date(d).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+
   const pendingItems: PendingApprovalItem[] = [
-    ...pendingPayments.map((p) => ({
-      id: p.id,
-      type: "PAYMENT" as const,
-      typeLabel: "রিসিভ ক্যাশ",
-      refNo: p.receiptNo,
-      date: p.date,
-      partyOrCustomer: p.party.name,
-      title: `${p.party.name} — টাকা জমা`,
-      details: `${p.paymentMethod || "নগদ"} গ্রহণ${p.notes ? ` · ${p.notes}` : ""}`,
-      amount: p.amount,
-      createdByName: p.createdByName,
-      createdAt: p.createdAt,
-      rawData: p,
-    })),
+    ...pendingPayments.map((p) => {
+      const partyName = p.party?.name || "অজানা পার্টি";
+      return {
+        id: p.id,
+        type: "PAYMENT" as const,
+        typeLabel: "রিসিভ ক্যাশ",
+        refNo: p.receiptNo || "—",
+        date: p.date ?? p.createdAt ?? new Date(),
+        partyOrCustomer: partyName,
+        title: `${partyName} — টাকা জমা`,
+        details: `${p.paymentMethod || "নগদ"} গ্রহণ${p.notes ? ` · ${p.notes}` : ""}`,
+        amount: p.amount ?? 0,
+        createdByName: p.createdByName || "অজানা",
+        createdAt: p.createdAt ?? new Date(),
+        rawData: p,
+      };
+    }),
     ...pendingExpenses.map((e) => ({
       id: e.id,
       type: "EXPENSE" as const,
       typeLabel: "পেমেন্ট/খরচ",
-      refNo: e.expenseNo,
-      date: e.date,
-      title: e.category,
-      details: `${e.paidTo ? `প্রাপক: ${e.paidTo} · ` : ""}${e.description || ""}`,
-      amount: e.amount,
-      createdByName: e.createdByName,
-      createdAt: e.createdAt,
+      refNo: e.expenseNo || "—",
+      date: e.date ?? e.createdAt ?? new Date(),
+      title: e.category || "অন্যান্য খরচ",
+      details: `${e.paidTo ? `প্রাপক: ${e.paidTo}${e.description ? " · " : ""}` : ""}${e.description || ""}`,
+      amount: e.amount ?? 0,
+      createdByName: e.createdByName || "অজানা",
+      createdAt: e.createdAt ?? new Date(),
       rawData: e,
     })),
-    ...pendingPaddyReceipts.map((r) => ({
-      id: r.id,
-      type: "PADDY_RECEIPT" as const,
-      typeLabel: "ধান প্রাপ্তি",
-      refNo: r.receiptNo,
-      date: r.date,
-      partyOrCustomer: r.party.name,
-      title: `${r.party.name} (${r.paddyName})`,
-      details: `${toBn(r.bagsCount)} বস্তা (চট: ${toBn(r.juteBags)}, প্লা: ${toBn(r.plasticBags)}) · নিট: ${toBn(Math.round(r.netSklKg || r.sklWeight).toLocaleString())} কেজি · ৭৫-স্টা: ${toBn(r.standardBags75kg.toFixed(1))}টি @ ৳${toBn(r.ratePerStandardBag)}`,
-      amount: r.totalBillAmount > 0 ? r.totalBillAmount : undefined,
-      createdByName: r.createdByName,
-      createdAt: r.createdAt,
-      rawData: r,
-    })),
-    ...pendingDryerMillings.map((d) => ({
-      id: d.id,
-      type: "DRYER_MILLING" as const,
-      typeLabel: "ডায়ার ছাটাই",
-      refNo: d.entryNo,
-      date: d.date,
-      partyOrCustomer: d.party.name,
-      title: `${d.party.name} (${d.dryerNo})`,
-      details: `ব্যবহৃত বস্তা: ${toBn(d.usedBags)} টি · ছাটাই ওজন: ${toBn(d.milledKg.toLocaleString())} কেজি`,
-      amount: undefined,
-      createdByName: d.createdByName,
-      createdAt: d.createdAt,
-      rawData: d,
-    })),
-    ...pendingBills.map((b) => ({
-      id: b.id,
-      type: "MILLING_BILL" as const,
-      typeLabel: "ছাটাই বিল",
-      refNo: b.billNo,
-      date: b.date,
-      partyOrCustomer: b.party.name,
-      title: `${b.party.name} — ছাটাই বিল`,
-      details: `${toBn(b.paddyQuantity)} ${b.unit} @ ৳${toBn(b.millingRate)} (নগদ পরিশোধ: ৳${toBn(b.paidAmount)})`,
-      amount: b.totalAmount,
-      createdByName: b.createdByName,
-      createdAt: b.createdAt,
-      rawData: b,
-    })),
+    ...pendingPaddyReceipts.map((r) => {
+      const partyName = r.party?.name || "অজানা পার্টি";
+      const netKg = Number(r.netSklKg || r.sklWeight || 0) || 0;
+      const stdBags = Number(r.standardBags75kg ?? 0) || 0;
+      return {
+        id: r.id,
+        type: "PADDY_RECEIPT" as const,
+        typeLabel: "ধান প্রাপ্তি",
+        refNo: r.receiptNo || "—",
+        date: r.date ?? r.createdAt ?? new Date(),
+        partyOrCustomer: partyName,
+        title: `${partyName} (${r.paddyName || "ধান"})`,
+        details: `${toBn(r.bagsCount ?? 0)} বস্তা (চট: ${toBn(r.juteBags ?? 0)}, প্লা: ${toBn(r.plasticBags ?? 0)}) · নিট: ${toBn(Math.round(netKg).toLocaleString())} কেজি · ৭৫-স্টা: ${toBn(stdBags.toFixed(1))}টি @ ৳${toBn(r.ratePerStandardBag ?? 0)}`,
+        amount: (r.totalBillAmount ?? 0) > 0 ? r.totalBillAmount : undefined,
+        createdByName: r.createdByName || "অজানা",
+        createdAt: r.createdAt ?? new Date(),
+        rawData: r,
+      };
+    }),
+    ...pendingDryerMillings.map((d) => {
+      const partyName = d.party?.name || "অজানা পার্টি";
+      const milledKg = Number(d.milledKg ?? 0) || 0;
+      return {
+        id: d.id,
+        type: "DRYER_MILLING" as const,
+        typeLabel: "ডায়ার ছাটাই",
+        refNo: d.entryNo || "—",
+        date: d.date ?? d.createdAt ?? new Date(),
+        partyOrCustomer: partyName,
+        title: `${partyName} (${d.dryerNo || "ডায়ার"})`,
+        details: `ব্যবহৃত বস্তা: ${toBn(d.usedBags ?? 0)} টি · ছাটাই ওজন: ${toBn(Math.round(milledKg).toLocaleString())} কেজি`,
+        amount: undefined,
+        createdByName: d.createdByName || "অজানা",
+        createdAt: d.createdAt ?? new Date(),
+        rawData: d,
+      };
+    }),
+    ...pendingBills.map((b) => {
+      const partyName = b.party?.name || "অজানা পার্টি";
+      return {
+        id: b.id,
+        type: "MILLING_BILL" as const,
+        typeLabel: "ছাটাই বিল",
+        refNo: b.billNo || "—",
+        date: b.date ?? b.createdAt ?? new Date(),
+        partyOrCustomer: partyName,
+        title: `${partyName} — ছাটাই বিল`,
+        details: `${toBn(b.paddyQuantity ?? 0)} ${b.unit || "বস্তা"} @ ৳${toBn(b.millingRate ?? 0)} (নগদ পরিশোধ: ৳${toBn(b.paidAmount ?? 0)})`,
+        amount: b.totalAmount ?? 0,
+        createdByName: b.createdByName || "অজানা",
+        createdAt: b.createdAt ?? new Date(),
+        rawData: b,
+      };
+    }),
     ...pendingByproducts.map((s) => ({
       id: s.id,
       type: "BYPRODUCT_SALE" as const,
       typeLabel: "উপজাত বিক্রয়",
-      refNo: s.invoiceNo,
-      date: s.date,
-      partyOrCustomer: s.customerName,
-      title: `${s.customerName} — ${s.productType} বিক্রয়`,
-      details: `${toBn(s.quantity)} ${s.unit} @ ৳${toBn(s.rate)}`,
-      amount: s.totalAmount,
-      createdByName: s.createdByName,
-      createdAt: s.createdAt,
+      refNo: s.invoiceNo || "—",
+      date: s.date ?? s.createdAt ?? new Date(),
+      partyOrCustomer: s.customerName || "ক্রেতা",
+      title: `${s.customerName || "ক্রেতা"} — ${s.productType || "ভুষি"} বিক্রয়`,
+      details: `${toBn(s.quantity ?? 0)} ${s.unit || "কেজি"} @ ৳${toBn(s.rate ?? 0)}`,
+      amount: s.totalAmount ?? 0,
+      createdByName: s.createdByName || "অজানা",
+      createdAt: s.createdAt ?? new Date(),
       rawData: s,
     })),
     ...pendingFundTxs.map((f) => {
@@ -432,18 +453,18 @@ export default async function RentedMillDashboardPage({
         id: f.id,
         type: "FUND_TRANSACTION" as const,
         typeLabel,
-        refNo: f.transactionNo,
-        date: f.date,
+        refNo: f.transactionNo || "—",
+        date: f.date ?? f.createdAt ?? new Date(),
         partyOrCustomer: f.partnerName || (f.partyType === "BANK" ? f.bankAccount?.bankName : undefined),
         title,
         details,
-        amount: f.amount,
-        createdByName: f.createdByName,
-        createdAt: f.createdAt,
+        amount: f.amount ?? 0,
+        createdByName: f.createdByName || "অজানা",
+        createdAt: f.createdAt ?? new Date(),
         rawData: f,
       };
     }),
-  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  ].sort((a, b) => safeTime(b.createdAt) - safeTime(a.createdAt));
 
   const settlement = calculateSettlement(
     bills,
@@ -986,27 +1007,27 @@ export default async function RentedMillDashboardPage({
                 <tbody className="divide-y divide-slate-100">
                   {recentBills.map((b) => (
                     <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="py-2 font-bold text-ink-800">{b.billNo}</td>
+                      <td className="py-2 font-bold text-ink-800">{b.billNo || "—"}</td>
                       <td className="py-2 text-slate-500">{getBengaliDateLabel(b.date)}</td>
                       <td className="py-2 font-medium text-ink-900">
-                        {b.party.name}
-                        {b.party.isSelfParty && (
+                        {b.party?.name || "অজানা পার্টি"}
+                        {b.party?.isSelfParty && (
                           <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] text-amber-800 font-normal">
                             নিজস্ব
                           </span>
                         )}
                       </td>
                       <td className="py-2 text-right">
-                        {toBn(b.paddyQuantity)} {b.unit}
+                        {toBn(b.paddyQuantity ?? 0)} {b.unit || "বস্তা"}
                       </td>
                       <td className="py-2 text-right font-semibold text-ink-900">
-                        {formatBnCurrency(b.totalAmount)}
+                        {formatBnCurrency(b.totalAmount ?? 0)}
                       </td>
                       <td className="py-2 text-right text-emerald-700">
-                        {formatBnCurrency(b.paidAmount)}
+                        {formatBnCurrency(b.paidAmount ?? 0)}
                       </td>
                       <td className="py-2 text-right text-red-700 font-semibold">
-                        {formatBnCurrency(b.dueAmount)}
+                        {formatBnCurrency(b.dueAmount ?? 0)}
                       </td>
                     </tr>
                   ))}

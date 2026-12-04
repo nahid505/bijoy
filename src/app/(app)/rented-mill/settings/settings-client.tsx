@@ -58,10 +58,14 @@ export function RentedMillSettingsClient({
     }
     try {
       const res = await updateDryerNamesAction(cleaned);
-      setDryerList(res.dryerNames);
-      setDryerMsg({ ok: true, text: res.message });
+      if (res.ok) {
+        setDryerList(res.dryerNames);
+        setDryerMsg({ ok: true, text: res.message });
+      } else {
+        setDryerMsg({ ok: false, text: res.message || "ডায়ার তালিকা সংরক্ষণ ব্যর্থ হয়েছে।" });
+      }
     } catch (err: any) {
-      setDryerMsg({ ok: false, text: err.message || "ডায়ার তালিকা সংরক্ষণ ব্যর্থ হয়েছে।" });
+      setDryerMsg({ ok: false, text: err?.message || "ডায়ার তালিকা সংরক্ষণ ব্যর্থ হয়েছে।" });
     } finally {
       setIsSavingDryers(false);
     }
@@ -85,12 +89,19 @@ export function RentedMillSettingsClient({
     }
     try {
       const res = await updateExpenseCategoriesAction(cleaned);
-      setExpenseCatList(res.categories);
-      setExpenseCatMsg({ ok: true, text: res.message });
+      if (res.ok) {
+        setExpenseCatList(res.categories);
+        setExpenseCatMsg({ ok: true, text: res.message });
+      } else {
+        setExpenseCatMsg({
+          ok: false,
+          text: res.message || "খরচের খতিয়ান তালিকা সংরক্ষণ ব্যর্থ হয়েছে।",
+        });
+      }
     } catch (err: any) {
       setExpenseCatMsg({
         ok: false,
-        text: err.message || "খরচের খতিয়ান তালিকা সংরক্ষণ ব্যর্থ হয়েছে।",
+        text: err?.message || "খরচের খতিয়ান তালিকা সংরক্ষণ ব্যর্থ হয়েছে।",
       });
     } finally {
       setIsSavingExpenseCats(false);
