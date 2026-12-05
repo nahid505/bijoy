@@ -236,6 +236,17 @@ model Business {
   warehouses           Warehouse[]
   stockMovements       StockMovement[]
   stockTransfers       StockTransfer[]
+  posProducts          PosProduct[]
+  posSuppliers         PosSupplier[]
+  posPurchases         PosPurchase[]
+  posProductions       PosProduction[]
+  posShifts            PosShift[]
+  posSales             PosSale[]
+  posReturns           PosReturn[]
+  posBatches           PosBatch[]
+  posMovements         PosStockMovement[]
+  posCashEntries       PosCashEntry[]
+  posRecipes           PosRecipe[]
   auditLogs            AuditLog[]
   counters             Counter[]
   productBatches       ProductBatch[]
@@ -2634,4 +2645,410 @@ model RentedMillFundTransaction {
   @@index([date])
   @@index([status])
   @@index([bankAccountId])
+}
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+// সুপারশপ POS (/pos) — a completely separate set of books: its own products, suppliers, purchases, production,
+// stock, bills, returns, shifts and CASH BOX. Nothing here writes a Voucher, a StockMovement or a main Product.
+// The ONLY link to the general books is cash: "ক্যাশ গ্রহণ / ফেরত" posts a JOURNAL between a main cash / bank ledger
+// and the "সুপারশপ POS ক্যাশ" ledger (PosCashEntry TRANSFER_IN / TRANSFER_OUT keep the voucher id).
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+
+enum PosPayMethod {
+  CASH
+  BANK
+  MOBILE
+  DUE
+  EXCHANGE // exchange credit from a PosReturn of kind EXCHANGE (not money)
+}
+
+enum PosShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum PosReturnKind {
+  RETURN
+  EXCHANGE
+}
+
+enum PosProductKind {
+  PURCHASED // bought from a company / supplier
+  PRODUCED // made in the shop (sweets, curd …)
+  RAW // ingredient (milk, sugar …) — bought, used in production, not sold
+}
+
+enum PosMoveType {
+  PURCHASE
+  SALE
+  RETURN
+  ADJUST
+  PRODUCTION_IN
+  PRODUCTION_OUT
+}
+
+enum PosCashType {
+  SALE_CASH
+  REFUND_CASH
+  PURCHASE_PAYMENT
+  SUPPLIER_PAYMENT
+  EXPENSE
+  TRANSFER_IN // cash received from the main cash / bank
+  TRANSFER_OUT // cash handed back to the main cash / bank
+  ADJUST
+}
+
+model PosProduct {
+  id             String         @id @default(cuid())
+  businessId     String
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name           String
+  code           String?
+  barcode        String?
+  category       String?        @db.Text
+  kind           PosProductKind @default(PURCHASED)
+  unit           String         @default("পিস") @db.VarChar(191)
+  /// base units in one pack (cartons, dozens …)
+  packSize       Decimal        @default(1) @db.Decimal(14, 3)
+  /// moving weighted-average cost of one base unit
+  costPrice      Decimal        @default(0) @db.Decimal(14, 4)
+  salePrice      Decimal        @default(0) @db.Decimal(14, 2)
+  wholesalePrice Decimal        @default(0) @db.Decimal(14, 2)
+  minStock       Decimal        @default(0) @db.Decimal(14, 3)
+  /// cached Σ PosStockMovement (base unit)
+  stock          Decimal        @default(0) @db.Decimal(14, 3)
+  trackBatch     Boolean        @default(false)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([businessId, barcode])
+  @@unique([businessId, code])
+  @@index([businessId, name])
+  @@index([businessId, kind])
+}
+
+model PosSupplier {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  phone      String?  @db.Text
+  address    String?  @db.Text
+  /// what the shop owed the supplier before using the system
+  openingDue Decimal  @default(0) @db.Decimal(14, 2)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  purchases PosPurchase[]
+
+  @@index([businessId, name])
+}
+
+model PosPurchase {
+  id          String       @id @default(cuid())
+  businessId  String
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  purchaseNo  String
+  /// date-only (UTC midnight)
+  date        DateTime
+  supplierId  String?
+  supplier    PosSupplier? @relation(fields: [supplierId], references: [id])
+  invoiceNo   String?      @db.Text
+  subtotal    Decimal      @db.Decimal(14, 2)
+  discount    Decimal      @default(0) @db.Decimal(14, 2)
+  total       Decimal      @db.Decimal(14, 2)
+  /// paid at purchase time, in cash from the POS cash box
+  paid        Decimal      @default(0) @db.Decimal(14, 2)
+  due         Decimal      @default(0) @db.Decimal(14, 2)
+  note        String?      @db.Text
+  createdById String       @db.Text
+  createdAt   DateTime     @default(now())
+
+  items PosPurchaseItem[]
+
+  @@unique([businessId, purchaseNo])
+  @@index([businessId, date])
+  @@index([supplierId])
+}
+
+model PosPurchaseItem {
+  id          String      @id @default(cuid())
+  purchaseId  String
+  purchase    PosPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String
+  productName String      @db.Text
+  /// base unit
+  quantity    Decimal     @db.Decimal(14, 3)
+  unitCost    Decimal     @db.Decimal(14, 4)
+  lineTotal   Decimal     @db.Decimal(14, 2)
+  batchNo     String?     @db.Text
+  expiryDate  DateTime?
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+model PosRecipe {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  productId  String
+  /// the output quantity the lines below make
+  yieldQty   Decimal  @db.Decimal(14, 3)
+  updatedAt  DateTime @updatedAt
+
+  lines PosRecipeLine[]
+
+  @@unique([businessId, productId])
+}
+
+model PosRecipeLine {
+  id        String    @id @default(cuid())
+  recipeId  String
+  recipe    PosRecipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  productId String    @db.Text
+  quantity  Decimal   @db.Decimal(14, 3)
+
+  @@index([recipeId])
+}
+
+model PosProduction {
+  id           String    @id @default(cuid())
+  businessId   String
+  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  productionNo String
+  date         DateTime
+  productId    String    @db.Text
+  productName  String    @db.Text
+  quantity     Decimal   @db.Decimal(14, 3)
+  /// Σ ingredient cost
+  materialCost Decimal   @default(0) @db.Decimal(14, 2)
+  /// labour, gas, packing … paid or allocated
+  otherCost    Decimal   @default(0) @db.Decimal(14, 2)
+  totalCost    Decimal   @db.Decimal(14, 2)
+  unitCost     Decimal   @db.Decimal(14, 4)
+  batchNo      String?   @db.Text
+  expiryDate   DateTime?
+  note         String?   @db.Text
+  createdById  String    @db.Text
+  createdAt    DateTime  @default(now())
+
+  inputs PosProductionInput[]
+
+  @@unique([businessId, productionNo])
+  @@index([businessId, date])
+}
+
+model PosProductionInput {
+  id           String        @id @default(cuid())
+  productionId String
+  production   PosProduction @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  productId    String        @db.Text
+  productName  String        @db.Text
+  quantity     Decimal       @db.Decimal(14, 3)
+  unitCost     Decimal       @db.Decimal(14, 4)
+  lineCost     Decimal       @db.Decimal(14, 2)
+
+  @@index([productionId])
+}
+
+model PosShift {
+  id           String         @id @default(cuid())
+  businessId   String
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  shiftNo      String
+  openedById   String
+  openedByName String         @db.Text
+  openedAt     DateTime       @default(now())
+  openingCash  Decimal        @default(0) @db.Decimal(14, 2)
+  status       PosShiftStatus @default(OPEN)
+  closedAt     DateTime?
+  closedById   String?        @db.Text
+  /// cash counted in the drawer at closing
+  countedCash  Decimal?       @db.Decimal(14, 2)
+  /// opening + cash sales - cash refunds, frozen at closing
+  expectedCash Decimal?       @db.Decimal(14, 2)
+  note         String?        @db.Text
+
+  sales   PosSale[]
+  returns PosReturn[]
+
+  @@unique([businessId, shiftNo])
+  @@index([businessId, status])
+  @@index([businessId, openedAt])
+  @@index([businessId, openedById, status])
+}
+
+model PosSale {
+  id             String   @id @default(cuid())
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  billNo         String
+  shiftId        String
+  shift          PosShift @relation(fields: [shiftId], references: [id])
+  soldById       String   @db.Text
+  soldByName     String   @db.Text
+  customerName   String?  @db.Text
+  customerPhone  String?  @db.Text
+  priceMode      String   @default("retail") @db.VarChar(191)
+  subtotal       Decimal  @default(0) @db.Decimal(14, 2) // Σ line totals (after line discounts)
+  discount       Decimal  @default(0) @db.Decimal(14, 2) // whole-bill discount
+  vatPercent     Decimal  @default(0) @db.Decimal(6, 3)
+  vatAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  total          Decimal  @default(0) @db.Decimal(14, 2)
+  paidTotal      Decimal  @default(0) @db.Decimal(14, 2) // cash + bank + mobile + exchange credit
+  dueAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  cashTendered   Decimal  @default(0) @db.Decimal(14, 2) // "Received Amount" handed over in cash
+  changeReturned Decimal  @default(0) @db.Decimal(14, 2)
+  note           String?  @db.Text
+  createdAt      DateTime @default(now())
+
+  items    PosSaleItem[]
+  payments PosPayment[]
+  returns  PosReturn[]
+
+  @@unique([businessId, billNo])
+  @@index([businessId, createdAt])
+  @@index([shiftId])
+}
+
+model PosSaleItem {
+  id          String    @id @default(cuid())
+  saleId      String
+  sale        PosSale   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId   String
+  productName String    @db.Text
+  barcode     String?   @db.Text
+  unitName    String?   @db.Text
+  batchId     String?   @db.Text
+  batchNo     String?   @db.Text
+  expiryDate  DateTime?
+  /// quantity in the product's base unit
+  quantity    Decimal   @db.Decimal(14, 3)
+  /// base units in one pack at the time of sale (display only)
+  packSize    Decimal   @default(1) @db.Decimal(14, 3)
+  /// price of one base unit
+  unitPrice   Decimal   @db.Decimal(14, 2)
+  /// cost of one base unit at the time of sale (profit report)
+  unitCost    Decimal   @default(0) @db.Decimal(14, 4)
+  discount    Decimal   @default(0) @db.Decimal(14, 2)
+  lineTotal   Decimal   @db.Decimal(14, 2)
+  returnedQty Decimal   @default(0) @db.Decimal(14, 3)
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model PosPayment {
+  id        String       @id @default(cuid())
+  saleId    String
+  sale      PosSale      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  method    PosPayMethod
+  amount    Decimal      @db.Decimal(14, 2)
+  reference String?      @db.Text
+
+  @@index([saleId])
+}
+
+model PosReturn {
+  id            String        @id @default(cuid())
+  businessId    String
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  returnNo      String
+  kind          PosReturnKind @default(RETURN)
+  saleId        String?
+  sale          PosSale?      @relation(fields: [saleId], references: [id])
+  saleBillNo    String?       @db.Text
+  shiftId       String
+  shift         PosShift      @relation(fields: [shiftId], references: [id])
+  createdById   String        @db.Text
+  createdByName String        @db.Text
+  /// RETURN: how the money went back (CASH / BANK / MOBILE). EXCHANGE: EXCHANGE (credit, no money out)
+  refundMethod  PosPayMethod
+  totalAmount   Decimal       @db.Decimal(14, 2)
+  /// EXCHANGE credit already spent on later bills
+  creditUsed    Decimal       @default(0) @db.Decimal(14, 2)
+  reason        String?       @db.Text
+  createdAt     DateTime      @default(now())
+
+  items PosReturnItem[]
+
+  @@unique([businessId, returnNo])
+  @@index([businessId, createdAt])
+  @@index([shiftId])
+  @@index([saleId])
+}
+
+model PosReturnItem {
+  id          String    @id @default(cuid())
+  returnId    String
+  ret         PosReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  saleItemId  String?   @db.Text
+  productId   String    @db.Text
+  productName String    @db.Text
+  batchId     String?   @db.Text
+  quantity    Decimal   @db.Decimal(14, 3)
+  unitPrice   Decimal   @db.Decimal(14, 2)
+  lineTotal   Decimal   @db.Decimal(14, 2)
+
+  @@index([returnId])
+}
+
+/// POS batch lot (for products with batch / expiry tracking).
+model PosBatch {
+  id         String    @id @default(cuid())
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  productId  String
+  batchNo    String
+  expiryDate DateTime?
+  quantity   Decimal   @default(0) @db.Decimal(14, 3)
+  costPrice  Decimal?  @db.Decimal(14, 4)
+  createdAt  DateTime  @default(now())
+
+  @@unique([businessId, productId, batchNo])
+  @@index([businessId, expiryDate])
+}
+
+model PosStockMovement {
+  id          String      @id @default(cuid())
+  businessId  String
+  business    Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  productId   String
+  batchId     String?     @db.Text
+  type        PosMoveType
+  /// signed, base unit: + in, - out
+  quantity    Decimal     @db.Decimal(14, 3)
+  refType     String?     @db.Text
+  refId       String?     @db.Text
+  note        String?     @db.Text
+  createdById String      @db.Text
+  createdAt   DateTime    @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([businessId, productId])
+}
+
+/// The POS cash box: every taka in or out, with a running balance (Σ amount). Sales and refunds post here as they
+/// happen; the accountant adds supplier payments, expenses and the two kinds of transfer with the main cash.
+model PosCashEntry {
+  id          String      @id @default(cuid())
+  businessId  String
+  business    Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  type        PosCashType
+  /// signed: + into the box, - out of it
+  amount      Decimal     @db.Decimal(14, 2)
+  /// expense head, supplier name … (free text)
+  head        String?     @db.Text
+  narration   String?     @db.Text
+  refType     String?     @db.Text
+  refId       String?     @db.Text
+  /// the general-book JOURNAL voucher of a transfer
+  voucherId   String?     @db.Text
+  createdById String      @db.Text
+  createdAt   DateTime    @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([businessId, type])
 }
