@@ -67,6 +67,17 @@ export const TENANT_SCOPED_MODELS = new Set([
   "AuditLog",
   "ProductBatch",
   "Notification",
+  "PosProduct",
+  "PosSupplier",
+  "PosPurchase",
+  "PosRecipe",
+  "PosProduction",
+  "PosShift",
+  "PosSale",
+  "PosReturn",
+  "PosBatch",
+  "PosStockMovement",
+  "PosCashEntry",
 ]);
 
 /**

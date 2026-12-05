@@ -8,6 +8,7 @@ import { ActionForm, Field, SubmitButton, type FormAction } from "@/components/f
 
 type Group = (typeof PERMISSION_GROUPS)[number];
 const isDepotGroup = (g: Group) => "depotOnly" in g && g.depotOnly;
+const isShopGroup = (g: Group) => "module" in g && g.module === "SUPERSHOP";
 const isMillGroup = (g: Group) => "module" in g && g.module === "RICE_MILL";
 
 /** Card icon of each permission group. */
@@ -38,6 +39,7 @@ export function RoleForm({
   offFeatures = [],
   depot = false,
   riceMill = false,
+  supershop = false,
 }: {
   action: FormAction;
   defaults?: { name: string; description: string | null; permissions: string[] };
@@ -48,10 +50,11 @@ export function RoleForm({
   depot?: boolean;
   /** rice-mill business: the "অটো রাইস মিল ব্যবস্থাপনা" group is shown (and offered as a mill-only preset) */
   riceMill?: boolean;
+  supershop?: boolean;
 }) {
   const all = defaults?.permissions.includes("*") ?? false;
   const box = useRef<HTMLDivElement>(null);
-  const groups = PERMISSION_GROUPS.filter((g) => (!isDepotGroup(g) || depot) && (!isMillGroup(g) || riceMill));
+  const groups = PERMISSION_GROUPS.filter((g) => (!isDepotGroup(g) || depot) && (!isMillGroup(g) || riceMill) && (!isShopGroup(g) || supershop));
   const editable = !readOnly && !all;
   // tick exactly the given keys (and nothing else); switched-off features stay as they are
   const tickOnly = (keys: readonly string[]) => {

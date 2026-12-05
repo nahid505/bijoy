@@ -14,6 +14,16 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    // business type GROCERY only (module SUPERSHOP): the role form hides the group elsewhere, saving drops the keys, auth blocks them
+    label: "সুপারশপ POS",
+    module: "SUPERSHOP",
+    permissions: [
+      { key: "pos:sell", label: "POS কাউন্টার — বিক্রয়, রিটার্ন ও নিজের শিফট", hint: "সেলসম্যান: বারকোড স্ক্যান করে বিল, নিজের শিফট চালু/বন্ধ, রিসিট প্রিন্ট, বিল ও রিটার্ন দেখা" },
+      { key: "pos:manage", label: "POS ব্যবস্থাপনা — পণ্য, ক্রয়, উৎপাদন, ক্যাশ", hint: "হিসাবরক্ষক: পণ্য ও সরবরাহকারী, ক্রয়, উৎপাদন, স্টক সমন্বয়, POS ক্যাশ বুক, মূল ক্যাশ থেকে নেওয়া/ফেরত, খরচ" },
+      { key: "pos:reports", label: "POS দৈনিক ও মাসিক রিপোর্ট", hint: "মোট বিক্রি, ক্যাশ, ক্রয়, উৎপাদন ও লাভ — দিন ও মাসভিত্তিক" },
+    ],
+  },
+  {
     label: "লেনদেন ভেরিফিকেশন ও অডিট",
     permissions: [
       {
@@ -309,6 +319,7 @@ export const REPORT_ACCESS = {
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** The auto rice mill group's keys (module RICE_MILL only). */
+export const SUPERSHOP_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("module" in g && g.module === "SUPERSHOP" ? g.permissions.map((p) => p.key) : []));
 export const RICE_MILL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("module" in g && g.module === "RICE_MILL" ? g.permissions.map((p) => p.key) : []));
 
 /** The depot permission group's keys (business type DEPOT only). */

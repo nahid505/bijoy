@@ -10,6 +10,7 @@ import { voucherScopeWhere } from "../party-scope";
 import { prisma, num } from "@/lib/db";
 import { round2, round3 } from "@/lib/calc";
 import { dayOrToday, formatDate, formatMoney, formatQty, toBnDigits } from "@/lib/format";
+import { godownLabel, godownMatches, godownName, resolveGodown, share } from "./godown";
 import type { ReportDef, ReportRow } from "./types";
 
 export interface SalesLine {
@@ -28,9 +29,11 @@ export interface SalesLine {
   bagSizeKg?: number | null;
   /** চালান note: reference, batch, narration */
   note: string;
+  godown: string;
 }
 
 export interface InvoiceItem {
+  godown: string;
   product: string;
   unit: string;
   quantity: number;
@@ -58,8 +61,18 @@ export interface InvoiceGroup {
   items: InvoiceItem[];
 }
 
+export interface GodownSalesRow {
+  godown: string;
+  lines: number;
+  amount: number;
+}
+
 export interface DailySales {
   date: string;
+  godownLabel: string;
+  godownFiltered: boolean;
+  /** line value per godown — for the combined view */
+  byGodown: GodownSalesRow[];
   lines: SalesLine[];
   invoiceGroups: InvoiceGroup[];
   invoices: number;
@@ -90,8 +103,9 @@ export function formatSalesQuantity(l: {
 }
 
 /** params.scope: voucherScopeWhere(ctx) (assigned-only roles). */
-export async function dailySales(businessId: string, params: { date?: string; scope?: Prisma.VoucherWhereInput }): Promise<DailySales> {
+export async function dailySales(businessId: string, params: { date?: string; scope?: Prisma.VoucherWhereInput; warehouseId?: string }): Promise<DailySales> {
   const date = dayOrToday(params.date);
+  const sel = await resolveGodown(businessId, params.warehouseId);
   const day = new Date(`${date}T00:00:00.000Z`);
   const next = new Date(day);
   next.setUTCDate(next.getUTCDate() + 1);
@@ -108,6 +122,8 @@ export async function dailySales(businessId: string, params: { date?: string; sc
       vatAmount: true,
       amount: true,
       paidAmount: true,
+      warehouseId: true,
+      warehouse: { select: { name: true } },
       partyAccount: {
         select: {
           name: true,
@@ -117,6 +133,8 @@ export async function dailySales(businessId: string, params: { date?: string; sc
       items: {
         orderBy: { lineNo: "asc" },
         select: {
+          warehouseId: true,
+          warehouse: { select: { name: true } },
           quantity: true,
           rate: true,
           discount: true,
@@ -141,18 +159,30 @@ export async function dailySales(businessId: string, params: { date?: string; sc
   const lines: SalesLine[] = [];
   const invoiceGroups: InvoiceGroup[] = [];
 
+  const keptVouchers: typeof vouchers = [];
+  const f = new Map<string, number>(); // share of each voucher that falls in the selected godown
   for (const v of vouchers) {
+    const matched = v.items.filter((i) => godownMatches(sel, i.warehouseId ?? v.warehouseId));
+    if (matched.length === 0 && (v.items.length > 0 || sel.kind !== "all")) continue; // a godown filter skips vouchers without lines in it
+    keptVouchers.push(v);
+    f.set(v.id, share(matched.reduce((s, i) => s + num(i.amount), 0), v.items.reduce((s, i) => s + num(i.amount), 0), matched.length, v.items.length));
+  }
+
+  for (const v of keptVouchers) {
+    const fv = f.get(v.id) ?? 1;
     const partyName = v.partyAccount?.name ?? CASH;
     const partyAddress = v.partyAccount?.customer?.address ?? null;
-    const invTotal = num(v.amount);
-    const invDiscount = num(v.discount);
-    const invVat = num(v.vatAmount);
-    const invPaid = num(v.paidAmount);
+    const invTotal = round2(num(v.amount) * fv);
+    const invDiscount = round2(num(v.discount) * fv);
+    const invVat = round2(num(v.vatAmount) * fv);
+    const invPaid = round2(num(v.paidAmount) * fv);
     const invDue = round2(invTotal - invPaid);
 
     const items: InvoiceItem[] = [];
 
     for (const i of v.items) {
+      if (!godownMatches(sel, i.warehouseId ?? v.warehouseId)) continue;
+      const godown = godownName(i.warehouse?.name ?? v.warehouse?.name);
       let bCount: number | null = i.bagCount || i.totalBags || null;
       let bSize: number | null = i.bagSizeKg
         ? num(i.bagSizeKg)
@@ -178,6 +208,7 @@ export async function dailySales(businessId: string, params: { date?: string; sc
         .join(" · ");
 
       const lineItem: InvoiceItem = {
+        godown,
         product: i.product.name,
         unit: unitName,
         quantity: num(i.quantity),
@@ -205,6 +236,7 @@ export async function dailySales(businessId: string, params: { date?: string; sc
         bagCount: bCount,
         bagSizeKg: bSize,
         note: itemNote,
+        godown,
       });
     }
 
@@ -229,7 +261,14 @@ export async function dailySales(businessId: string, params: { date?: string; sc
 
   const byUnit = new Map<string, number>();
   for (const l of lines) byUnit.set(l.unit, round3((byUnit.get(l.unit) ?? 0) + l.quantity));
-  const sum = (pick: (v: (typeof vouchers)[number]) => Parameters<typeof num>[0]) => round2(vouchers.reduce((s, v) => s + num(pick(v)), 0));
+  const sum = (pick: (v: (typeof vouchers)[number]) => Parameters<typeof num>[0]) => round2(keptVouchers.reduce((s, v) => s + num(pick(v)) * (f.get(v.id) ?? 1), 0));
+  const by = new Map<string, GodownSalesRow>();
+  for (const l of lines) {
+    const r = by.get(l.godown) ?? { godown: l.godown, lines: 0, amount: 0 };
+    r.lines++;
+    r.amount = round2(r.amount + l.amount);
+    by.set(l.godown, r);
+  }
   const total = round2(lines.reduce((s, l) => s + l.amount, 0));
   const net = sum((v) => v.amount);
   const collected = sum((v) => v.paidAmount);
@@ -237,9 +276,12 @@ export async function dailySales(businessId: string, params: { date?: string; sc
 
   return {
     date,
+    godownLabel: await godownLabel(businessId, sel),
+    godownFiltered: sel.kind !== "all",
+    byGodown: [...by.values()].sort((a, b) => b.amount - a.amount),
     lines,
     invoiceGroups,
-    invoices: vouchers.length,
+    invoices: keptVouchers.length,
     totalBags,
     quantityByUnit: [...byUnit].map(([unit, quantity]) => ({ unit, quantity })).sort((a, b) => b.quantity - a.quantity),
     total,
@@ -261,27 +303,28 @@ export const DAILY_SALES_REPORT: ReportDef = {
   slug: "daily-sales",
   title: "ডেইলি বিক্রয় রিপোর্ট",
   description: "নির্দিষ্ট দিনের বিক্রয় — পার্টি, পণ্য, পরিমাণ, দর, টাকা ও নোট; মোট পরিমাণ ও সর্বমোট বিক্রয়সহ A4 প্রিন্ট",
-  filters: [],
+  filters: ["warehouse"],
   permission: "sales:view",
   async run(ctx, p) {
-    const d = await dailySales(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx) });
+    const d = await dailySales(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx), warehouseId: p.warehouseId });
     const cur = ctx.business.currencySymbol;
     const rows: ReportRow[] = [
       ...d.lines.map((l, i): ReportRow => ({
         href: `/vouchers/v/${l.voucherId}`,
-        cells: { no: String(i + 1), party: `${l.party} (${l.voucherNo})`, product: l.product, quantity: l.quantity, unit: l.unit, rate: l.rate, amount: l.amount, note: l.note },
+        cells: { no: String(i + 1), party: `${l.party} (${l.voucherNo})`, godown: l.godown, product: l.product, quantity: l.quantity, unit: l.unit, rate: l.rate, amount: l.amount, note: l.note },
       })),
-      { kind: "total", cells: { no: null, party: "মোট পরিমাণ ও সর্বমোট বিক্রয় টাকা", product: "", quantity: d.quantityByUnit.length === 1 ? d.quantityByUnit[0].quantity : null, unit: d.quantityByUnit.length === 1 ? d.quantityByUnit[0].unit : quantityText(d.quantityByUnit), rate: null, amount: d.total, note: "" } },
+      { kind: "total", cells: { no: null, party: "মোট পরিমাণ ও সর্বমোট বিক্রয় টাকা", godown: "", product: "", quantity: d.quantityByUnit.length === 1 ? d.quantityByUnit[0].quantity : null, unit: d.quantityByUnit.length === 1 ? d.quantityByUnit[0].unit : quantityText(d.quantityByUnit), rate: null, amount: d.total, note: "" } },
       ...(d.discount || d.vat
-        ? [{ kind: "subtotal" as const, cells: { no: null, party: "নিট বিক্রয় (ভাউচার ছাড় ও ভ্যাটসহ)", product: "", quantity: null, unit: "", rate: null, amount: d.net, note: "" } }]
+        ? [{ kind: "subtotal" as const, cells: { no: null, party: "নিট বিক্রয় (ভাউচার ছাড় ও ভ্যাটসহ)", godown: "", product: "", quantity: null, unit: "", rate: null, amount: d.net, note: "" } }]
         : []),
     ];
     return {
       title: "ডেইলি বিক্রয় রিপোর্ট",
-      subtitle: formatDate(d.date),
+      subtitle: `${formatDate(d.date)} — গোডাউন: ${d.godownLabel}`,
       columns: [
         { key: "no", label: "নম্বর" },
         { key: "party", label: "পার্টির নাম" },
+        { key: "godown", label: "গোডাউন" },
         { key: "product", label: "পণ্যের নাম" },
         { key: "quantity", label: "পরিমাণ", format: "qty" },
         { key: "unit", label: "একক" },
@@ -291,6 +334,8 @@ export const DAILY_SALES_REPORT: ReportDef = {
       ],
       rows,
       summary: [
+        { label: "গোডাউন", value: d.godownLabel },
+        ...(d.godownFiltered || d.byGodown.length < 2 ? [] : d.byGodown.map((g) => ({ label: `গোডাউন: ${g.godown}`, value: formatMoney(g.amount, cur) }))),
         { label: "চালান", value: String(d.invoices) },
         { label: "সর্বমোট বিক্রয়", value: formatMoney(d.net, cur), tone: "blue" },
         { label: "নগদ আদায়", value: formatMoney(d.collected, cur), tone: "green" },

@@ -116,7 +116,7 @@ export const NAV: NavEntry[] = [
       { href: "/rented-mill/settings", label: "সেটিংস ও হিসাবরক্ষক নির্ধারণ", permission: "business:manage" },
     ],
   },
-  { key: "pos", label: "পস বিক্রয়", icon: I.receipt, href: "/pos", permission: "sales:create", module: "TRADING" },
+  { key: "pos", label: "সুপারশপ POS", icon: I.receipt, href: "/pos", permission: ["pos:sell", "pos:manage", "pos:reports"], module: "SUPERSHOP" },
   {
     key: "transactions",
     label: "লেনদেন",
@@ -298,7 +298,7 @@ export const NAV_LABEL_EN: Record<string, string> = {
 
 export const MOBILE_TABS = [
   { href: "/dashboard", label: "হোম", icon: I.home, permission: ["dashboard:view", "depot:view"] as Permission | readonly Permission[] },
-  { href: "/pos", label: "বিক্রয়", icon: I.receipt, permission: "sales:create" as Permission, module: "TRADING" as BusinessModule },
+  { href: "/pos/main-sale", label: "বিক্রয়", icon: I.receipt, permission: "sales:create" as Permission, module: "TRADING" as BusinessModule },
   { href: "#search", label: "সার্চ", icon: I.search, isSearch: true, permission: ["dashboard:view", "depot:view"] as Permission | readonly Permission[] },
   { href: "/reports/day-book", label: "রিপোর্ট", icon: I.chart, permission: "reports:view" as Permission },
 ];

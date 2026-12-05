@@ -15,6 +15,7 @@ import type { BookFilter, BookKey } from "@/lib/book";
 import { allowedAccounts, canOpenLedger, partyListWhere, voucherScopeWhere } from "../party-scope";
 import { digitVariants, toAsciiDigits } from "@/lib/digits";
 import { REPORT_ACCESS } from "@/lib/permissions";
+import { godownLabel, godownMatches, godownName, resolveGodown, share } from "./godown";
 
 const typeLabel = (t?: VoucherType | string | null) => (t && VOUCHER_TYPES[t as VoucherTypeKey]?.label) ?? String(t ?? "");
 const periodText = (from: string, to: string) => `${formatDate(from)} — ${formatDate(to)}`;
@@ -223,37 +224,51 @@ async function tradeRegister(ctx: AppContext, p: ReportParams, types: ["SALES", 
     verificationStatus: { not: "REJECTED" },
     ...(q ? { OR: [{ voucherNo: ci(q) }, { partyAccount: { name: ci(q) } }, { reference: ci(q) }] } : {}),
   };
-  const vouchers = await prisma.voucher.findMany({ where, orderBy: [{ date: "asc" }, { createdAt: "asc" }], take: 5000, include: { partyAccount: { select: { name: true } } } });
+  const sel = await resolveGodown(ctx.business.id, p.warehouseId);
+  const gLabel = await godownLabel(ctx.business.id, sel);
+  const found = await prisma.voucher.findMany({
+    where, orderBy: [{ date: "asc" }, { createdAt: "asc" }], take: 5000,
+    include: { partyAccount: { select: { name: true } }, warehouse: { select: { name: true } }, items: { select: { warehouseId: true, amount: true, warehouse: { select: { name: true } } } } },
+  });
+  // a line's godown is its own warehouse, else the voucher's; none → "অনির্ধারিত" (never an error)
+  const picked = found.flatMap((v) => {
+    const lines = v.items.length ? v.items.map((i) => ({ id: i.warehouseId ?? v.warehouseId, name: i.warehouse?.name ?? v.warehouse?.name, amount: num(i.amount) })) : [{ id: v.warehouseId, name: v.warehouse?.name, amount: num(v.amount) }];
+    const m = lines.filter((l) => godownMatches(sel, l.id));
+    if (!m.length) return [];
+    const names = [...new Set(m.map((l) => godownName(l.name)))].join(", ");
+    return [{ v, names, f: share(m.reduce((a, l) => a + l.amount, 0), lines.reduce((a, l) => a + l.amount, 0), m.length, lines.length) }];
+  });
   const t = { subtotal: 0, discount: 0, vat: 0, total: 0, paid: 0, returns: 0 };
-  const rows: ReportRow[] = vouchers.map((v) => {
+  const rows: ReportRow[] = picked.map(({ v, names, f }) => {
     const isReturn = v.type === types[1];
     const sign = isReturn ? -1 : 1;
-    const total = num(v.amount) * sign;
-    const paid = num(v.paidAmount) * sign;
-    if (isReturn) t.returns += num(v.amount);
+    const total = num(v.amount) * sign * f;
+    const paid = num(v.paidAmount) * sign * f;
+    if (isReturn) t.returns += num(v.amount) * f;
     else {
-      t.subtotal += num(v.subtotal); t.discount += num(v.discount); t.vat += num(v.vatAmount);
+      t.subtotal += num(v.subtotal) * f; t.discount += num(v.discount) * f; t.vat += num(v.vatAmount) * f;
     }
     t.total += total; t.paid += paid;
     return {
       href: voucherHref(v.id),
       cells: {
-        date: v.date, voucher: v.voucherNo, type: typeLabel(v.type), party: v.partyAccount?.name ?? "নগদ",
-        subtotal: isReturn ? null : num(v.subtotal), discount: isReturn ? null : num(v.discount) || null, vat: isReturn ? null : num(v.vatAmount) || null,
+        date: v.date, voucher: v.voucherNo, type: typeLabel(v.type), party: v.partyAccount?.name ?? "নগদ", godown: names,
+        subtotal: isReturn ? null : round2(num(v.subtotal) * f), discount: isReturn ? null : round2(num(v.discount) * f) || null, vat: isReturn ? null : round2(num(v.vatAmount) * f) || null,
         total, paid: paid || null, due: round2(total - paid) || null,
       },
     };
   });
-  rows.push({ kind: "total", cells: { date: null, voucher: "", type: "", party: "মোট", subtotal: round2(t.subtotal), discount: round2(t.discount), vat: round2(t.vat), total: round2(t.total), paid: round2(t.paid), due: round2(t.total - t.paid) } });
+  rows.push({ kind: "total", cells: { date: null, voucher: "", type: "", party: "মোট", godown: "", subtotal: round2(t.subtotal), discount: round2(t.discount), vat: round2(t.vat), total: round2(t.total), paid: round2(t.paid), due: round2(t.total - t.paid) } });
   const sales = types[0] === "SALES";
   return {
     title: sales ? "বিক্রয় রিপোর্ট" : "ক্রয় রিপোর্ট",
-    subtitle: periodText(from, to),
+    subtitle: `${periodText(from, to)} — গোডাউন: ${gLabel}`,
     columns: [
       { key: "date", label: "তারিখ", format: "date" },
       { key: "voucher", label: "ভাউচার" },
       { key: "type", label: "ধরন" },
       { key: "party", label: sales ? "কাস্টমার" : "সরবরাহকারী" },
+      { key: "godown", label: "গোডাউন" },
       { key: "subtotal", label: "উপমোট", format: "money" },
       { key: "discount", label: "ছাড়", format: "money" },
       ...(sales ? [{ key: "vat", label: "ভ্যাট", format: "money" as const }] : []),
@@ -263,6 +278,7 @@ async function tradeRegister(ctx: AppContext, p: ReportParams, types: ["SALES", 
     ],
     rows,
     summary: [
+      { label: "গোডাউন", value: gLabel },
       { label: sales ? "মোট বিক্রয়" : "মোট ক্রয়", value: formatMoney(t.total + t.returns, cur), tone: "blue" },
       { label: sales ? "বিক্রয় ফেরত" : "ক্রয় ফেরত", value: formatMoney(t.returns, cur), tone: "red" },
       { label: "নিট", value: formatMoney(t.total, cur), tone: "green" },
@@ -514,8 +530,8 @@ export const REPORTS: ReportDef[] = [
   },
   { slug: "customers", title: "কাস্টমার রিপোর্ট", description: "কাস্টমারভিত্তিক প্রারম্ভিক, লেনদেন ও পাওনা", filters: ["range", "q"], permission: "reports:view", run: (ctx, p) => partyReport(ctx, p, "CUSTOMER") },
   { slug: "suppliers", title: "সরবরাহকারী রিপোর্ট", description: "সরবরাহকারীভিত্তিক প্রারম্ভিক, লেনদেন ও দেনা", filters: ["range", "q"], permission: "reports:view", run: (ctx, p) => partyReport(ctx, p, "SUPPLIER") },
-  { slug: "sales", title: "বিক্রয় রিপোর্ট", description: "বিক্রয় ও বিক্রয় ফেরত রেজিস্টার", filters: ["range", "q"], permission: "reports:view", run: (ctx, p) => tradeRegister(ctx, p, ["SALES", "SALES_RETURN"]) },
-  { slug: "purchases", title: "ক্রয় রিপোর্ট", description: "ক্রয় ও ক্রয় ফেরত রেজিস্টার", filters: ["range", "q"], permission: "reports:view", run: (ctx, p) => tradeRegister(ctx, p, ["PURCHASE", "PURCHASE_RETURN"]) },
+  { slug: "sales", title: "বিক্রয় রিপোর্ট", description: "বিক্রয় ও বিক্রয় ফেরত রেজিস্টার", filters: ["range", "q", "warehouse"], permission: "reports:view", run: (ctx, p) => tradeRegister(ctx, p, ["SALES", "SALES_RETURN"]) },
+  { slug: "purchases", title: "ক্রয় রিপোর্ট", description: "ক্রয় ও ক্রয় ফেরত রেজিস্টার", filters: ["range", "q", "warehouse"], permission: "reports:view", run: (ctx, p) => tradeRegister(ctx, p, ["PURCHASE", "PURCHASE_RETURN"]) },
   {
     slug: "income-expense",
     title: "আয়-ব্যয় রিপোর্ট",

@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function quickActions(ctx: AppContext) {
   return [
-    { href: "/pos", label: "নতুন বিক্রয়", icon: "🧾", ok: can(ctx, "sales:create"), primary: true },
+    { href: "/pos/main-sale", label: "নতুন বিক্রয়", icon: "🧾", ok: can(ctx, "sales:create"), primary: true },
     { href: "/vouchers/purchase/new", label: "নতুন ক্রয়", icon: "📦", ok: can(ctx, "purchases:create") },
     { href: "/vouchers/receipt/new", label: "টাকা আদায়", icon: "💵", ok: can(ctx, "vouchers:create") },
     { href: "/vouchers/payment/new", label: "সরবরাহকারীকে পরিশোধ", icon: "💸", ok: can(ctx, "vouchers:create") },

@@ -775,7 +775,7 @@ export async function QuickAccountingActions({ ctx }: { ctx?: AppContext } = {})
   ]
 : [
     {
-      href: "/pos",
+      href: "/pos/main-sale",
       title: "পস বিক্রয়",
       subLabel: "POS Sales",
       icon: (

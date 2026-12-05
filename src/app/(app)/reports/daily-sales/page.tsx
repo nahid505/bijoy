@@ -10,6 +10,8 @@ import { requirePermission } from "@/server/auth";
 import { readParams, type SearchParams } from "@/server/params";
 import { dailySales, formatSalesQuantity, quantityText } from "@/server/reports/daily-sales";
 import { voucherScopeWhere } from "@/server/party-scope";
+import { listGodowns } from "@/server/reports/godown";
+import { GodownBanner, GodownBreakdown, GodownSelect, godownQuery } from "../godown-parts";
 
 export const metadata: Metadata = { title: "ডেইলি বিক্রয় রিপোর্ট" };
 
@@ -23,10 +25,14 @@ export default async function DailySalesPage({ searchParams }: { searchParams: S
   const gate = featureForPath("/reports/daily-sales");
   if (gate && !ctx.features.includes(gate)) redirect(`/forbidden?feature=${gate}`);
   const p = await readParams(searchParams);
-  const d = await dailySales(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx) });
+  const [d, godowns] = await Promise.all([
+    dailySales(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx), warehouseId: p.warehouseId }),
+    listGodowns(ctx.business.id),
+  ]);
+  const gq = godownQuery(p.warehouseId);
   const cur = ctx.business.currencySymbol;
   const money = (n: number) => formatMoney(n, cur);
-  const exportHref = `/api/reports/daily-sales?date=${d.date}`;
+  const exportHref = `/api/reports/daily-sales?date=${d.date}${gq}`;
 
   return (
     <>
@@ -50,15 +56,17 @@ export default async function DailySalesPage({ searchParams }: { searchParams: S
           <FilterField label="তারিখ">
             <input type="date" id="date" name="date" defaultValue={d.date} className="input w-40" required />
           </FilterField>
+          <GodownSelect godowns={godowns} value={p.warehouseId} />
           <button type="submit" className="btn-primary">দেখুন</button>
           <span className="ml-auto flex gap-1">
-            <Link prefetch={false} href={`/reports/daily-sales?date=${addDays(d.date, -1)}`} className="btn-ghost">← আগের দিন</Link>
-            <Link prefetch={false} href={`/reports/daily-sales?date=${addDays(d.date, 1)}`} className="btn-ghost">পরের দিন →</Link>
+            <Link prefetch={false} href={`/reports/daily-sales?date=${addDays(d.date, -1)}${gq}`} className="btn-ghost">← আগের দিন</Link>
+            <Link prefetch={false} href={`/reports/daily-sales?date=${addDays(d.date, 1)}${gq}`} className="btn-ghost">পরের দিন →</Link>
           </span>
         </form>
 
         <div className="space-y-4 p-4">
-          <PrintHeader business={ctx.business} title="ডেইলি বিক্রয় রিপোর্ট" subtitle={formatReportDateBangla(d.date)} />
+          <PrintHeader business={ctx.business} title="ডেইলি বিক্রয় রিপোর্ট" subtitle={`${formatReportDateBangla(d.date)} — গোডাউন: ${d.godownLabel}`} />
+          <GodownBanner label={d.godownLabel} filtered={d.godownFiltered} />
           <div className="no-print flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-semibold text-ink-900">{formatReportDateBangla(d.date)}</h2>
             <p className="text-xs text-slate-600">
@@ -174,6 +182,7 @@ export default async function DailySalesPage({ searchParams }: { searchParams: S
                               )}
                               <td className={`${td} ${bottomBorderClass}`}>
                                 <span className="font-semibold text-ink-900 print:text-black">{item.product}</span>
+                                <span className="block text-xs font-bold text-slate-700 print:text-black">গোডাউন: {item.godown}</span>
                                 {item.note && (
                                   <span className="block text-[11px] font-normal text-slate-500 print:text-black">
                                     {item.note}
@@ -284,6 +293,12 @@ export default async function DailySalesPage({ searchParams }: { searchParams: S
               <b className="font-bold">কথায়:</b> <AmountInWords amount={d.net} />
             </p>
           </div>
+
+          <GodownBreakdown
+            currency={cur}
+            columns={["চালান/লাইন সংখ্যা", "মোট টাকা"]}
+            rows={d.byGodown.map((g) => ({ godown: g.godown, cells: [g.lines, g.amount] }))}
+          />
 
           <div className="print-only signature-section pt-10">
             <div className="grid grid-cols-3 gap-8 text-center text-xs font-bold text-black">

@@ -4,7 +4,21 @@ import { can, requireContext } from "@/server/auth";
 import { readParams, type SearchParams } from "@/server/params";
 
 export default async function ForbiddenPage({ searchParams }: { searchParams: SearchParams }) {
-  const { feature } = await readParams(searchParams);
+  const { feature, module } = await readParams(searchParams);
+  if (module === "SUPERSHOP") {
+    const c = await requireContext();
+    return (
+      <div className="card mx-auto mt-16 max-w-lg p-10 text-center">
+        <p className="text-5xl">🛒</p>
+        <h1 className="mt-4 text-xl font-bold text-slate-800">&ldquo;সুপারশপ POS&rdquo; মডিউল নিষ্ক্রিয় আছে</h1>
+        <p className="mt-2 text-sm text-slate-500">এই ব্যবসার জন্য &ldquo;মুদি / সুপারশপ&rdquo; ধরন চালু নেই। সংরক্ষিত POS ডেটা মুছে যায়নি — ধরনটি আবার টিক দিয়ে সেভ করলে সব ফিরে আসবে।</p>
+        <div className="mt-6 flex justify-center gap-2">
+          <Link prefetch={false} href="/dashboard" className="btn-primary">ড্যাশবোর্ডে ফিরুন</Link>
+          {can(c, "business:manage") && <Link prefetch={false} href="/business" className="btn-secondary">ব্যবসার ধরন পরিবর্তন</Link>}
+        </div>
+      </div>
+    );
+  }
   const f = feature && isFeatureKey(feature) ? featureDef(feature) : null;
   const ctx = f ? await requireContext() : null;
   return (

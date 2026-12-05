@@ -48,7 +48,7 @@ export async function ReportPage({
   const report = await def.run(ctx, params);
   const path = basePath ?? `/reports/${slug}`;
   const { from, to } = reportPeriod(params, ctx.business.fiscalYearStartMonth);
-  const f = new Set(def.filters.filter((x) => !omitFilters.includes(x) && (x !== "warehouse" || ctx.features.includes("MULTI_WAREHOUSE"))));
+  const f = new Set(def.filters.filter((x) => !omitFilters.includes(x) && (x !== "warehouse" || ctx.features.includes("MULTI_WAREHOUSE") || def.slug === "sales" || def.slug === "purchases")));
   // the app layout already refuses reports of switched-off features; checked here too
   const gate = featureForPath(`/reports/${slug}`);
   if (gate && !ctx.features.includes(gate)) redirect(`/forbidden?feature=${gate}`);
@@ -179,10 +179,11 @@ export async function ReportPage({
             </FilterField>
           )}
           {f.has("warehouse") && (
-            <FilterField label="গুদাম">
-              <select name="warehouseId" defaultValue={params.warehouseId ?? ""} className="input w-40">
-                <option value="">সব গুদাম</option>
+            <FilterField label="গোডাউন (Godown / Warehouse)">
+              <select name="warehouseId" defaultValue={params.warehouseId ?? ""} className="input w-52">
+                <option value="">সব গোডাউন (যৌথ)</option>
                 {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                {(def.slug === "sales" || def.slug === "purchases") && <option value="NONE">অনির্ধারিত / সাধারণ</option>}
               </select>
             </FilterField>
           )}

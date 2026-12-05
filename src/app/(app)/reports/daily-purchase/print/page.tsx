@@ -9,6 +9,7 @@ import { requirePermission } from "@/server/auth";
 import { readParams, type SearchParams } from "@/server/params";
 import { dailyPurchase } from "@/server/reports/daily-purchase";
 import { voucherScopeWhere } from "@/server/party-scope";
+import { GodownBanner, GodownBreakdown, godownQuery } from "../../godown-parts";
 
 export const metadata: Metadata = { title: "ডেইলি ক্রয় রিপোর্ট — প্রিন্ট" };
 
@@ -22,7 +23,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
   const gate = featureForPath("/reports/daily-purchase");
   if (gate && !ctx.features.includes(gate)) redirect(`/forbidden?feature=${gate}`);
   const p = await readParams(searchParams);
-  const d = await dailyPurchase(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx) });
+  const d = await dailyPurchase(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx), warehouseId: p.warehouseId });
   const cur = ctx.business.currencySymbol;
   const money = (n: number) => formatMoney(n, cur);
   const t = d.paddyTotals;
@@ -35,15 +36,16 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
       <div className="no-print mb-4 flex items-center justify-between border-b pb-3 px-2">
         <div className="flex items-center gap-2">
           <PrintButton label="🖨 প্রিন্ট / PDF" />
-          <Link prefetch={false} href={`/reports/daily-purchase?date=${d.date}`} className="btn-secondary">
+          <Link prefetch={false} href={`/reports/daily-purchase?date=${d.date}${godownQuery(p.warehouseId)}`} className="btn-secondary">
             ← রিপোর্টে ফিরুন
           </Link>
         </div>
-        <p className="text-sm font-medium text-slate-600">তারিখ: {formatReportDateBangla(d.date)}</p>
+        <p className="text-sm font-medium text-slate-600">তারিখ: {formatReportDateBangla(d.date)} · গোডাউন: {d.godownLabel}</p>
       </div>
 
       <div className="print-area space-y-6 p-4 print:p-0 print:space-y-4">
-        <PrintHeader business={ctx.business} title="ডেইলি ক্রয় রিপোর্ট" subtitle={formatReportDateBangla(d.date)} />
+        <PrintHeader business={ctx.business} title="ডেইলি ক্রয় রিপোর্ট" subtitle={`${formatReportDateBangla(d.date)} — গোডাউন: ${d.godownLabel}`} />
+        <GodownBanner label={d.godownLabel} filtered={d.godownFiltered} />
 
         {/* ১. অন্যান্য ক্রয় */}
         <section aria-labelledby="sec-other" className="print:break-inside-avoid">
@@ -55,6 +57,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
                   <th scope="col" className={`${th} w-12 text-center`}>নম্বর</th>
                   <th scope="col" className={`${th} text-left`}>পার্টির নাম</th>
                   <th scope="col" className={`${th} text-left`}>পণ্যের নাম</th>
+                  <th scope="col" className={`${th} text-left`}>গোডাউন</th>
                   <th scope="col" className={`${th} text-right`}>পরিমাণ</th>
                   <th scope="col" className={`${th} text-right`}>দর</th>
                   <th scope="col" className={`${th} text-right`}>মোট টাকা</th>
@@ -62,7 +65,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
                 </tr>
               </thead>
               <tbody>
-                {d.other.length === 0 && <tr><td colSpan={7} className={`${td} py-3 text-center text-xs text-slate-500`}>এই দিনে অন্য কোনো ক্রয় নেই</td></tr>}
+                {d.other.length === 0 && <tr><td colSpan={8} className={`${td} py-3 text-center text-xs text-slate-500`}>এই দিনে অন্য কোনো ক্রয় নেই</td></tr>}
                 {d.other.map((l, i) => (
                   <tr key={`${l.voucherId}-${i}`} className="align-top">
                     <td className={`${td} text-center tabular-nums`}>{toBnDigits(i + 1)}</td>
@@ -70,6 +73,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
                       <span className="block font-medium">{l.party}</span>
                     </td>
                     <td className={td}>{l.product}</td>
+                    <td className={td}>{l.godown}</td>
                     <td className={num}>{formatQty(l.quantity)} {l.unit}</td>
                     <td className={num}>{money(l.rate)}</td>
                     <td className={num}>{money(l.amount)}{l.discount > 0 && <span className="block text-[10px] text-slate-500">ছাড় {money(l.discount)}</span>}</td>
@@ -79,15 +83,15 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
               </tbody>
               <tfoot className="total-row report-summary">
                 <tr className="font-bold">
-                  <td colSpan={5} className={`${td} text-right`}>মোট টাকা</td>
+                  <td colSpan={6} className={`${td} text-right`}>মোট টাকা</td>
                   <td className={num} id="other-total">{money(d.otherTotal)}</td>
                   <td className={td} />
                 </tr>
                 {(d.otherDiscount > 0 || d.otherVat > 0) && (
                   <>
-                    {d.otherDiscount > 0 && <tr><td colSpan={5} className={`${td} text-right`}>(−) ভাউচারের ছাড়</td><td className={num}>{money(d.otherDiscount)}</td><td className={td} /></tr>}
-                    {d.otherVat > 0 && <tr><td colSpan={5} className={`${td} text-right`}>(+) ভ্যাট</td><td className={num}>{money(d.otherVat)}</td><td className={td} /></tr>}
-                    <tr className="font-semibold total-row"><td colSpan={5} className={`${td} text-right`}>নিট ক্রয়</td><td className={num}>{money(d.otherNet)}</td><td className={td} /></tr>
+                    {d.otherDiscount > 0 && <tr><td colSpan={6} className={`${td} text-right`}>(−) ভাউচারের ছাড়</td><td className={num}>{money(d.otherDiscount)}</td><td className={td} /></tr>}
+                    {d.otherVat > 0 && <tr><td colSpan={6} className={`${td} text-right`}>(+) ভ্যাট</td><td className={num}>{money(d.otherVat)}</td><td className={td} /></tr>}
+                    <tr className="font-semibold total-row"><td colSpan={6} className={`${td} text-right`}>নিট ক্রয়</td><td className={num}>{money(d.otherNet)}</td><td className={td} /></tr>
                   </>
                 )}
               </tfoot>
@@ -105,6 +109,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
                   <th scope="col" className={`${th} w-12 text-center`}>নম্বর</th>
                   <th scope="col" className={`${th} text-left`}>পার্টির নাম</th>
                   <th scope="col" className={`${th} text-left`}>পণ্যের নাম</th>
+                  <th scope="col" className={`${th} text-left`}>গোডাউন</th>
                   <th scope="col" className={`${th} text-right`}>বস্তার সংখ্যা</th>
                   <th scope="col" className={`${th} text-right`}>মোট স্কেল (কেজি)</th>
                   <th scope="col" className={`${th} text-right`}>ঢলতা (কেজি)</th>
@@ -115,7 +120,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
                 </tr>
               </thead>
               <tbody>
-                {d.paddy.length === 0 && <tr><td colSpan={10} className={`${td} py-3 text-center text-xs text-slate-500`}>এই দিনে কোনো ধান ক্রয় নেই</td></tr>}
+                {d.paddy.length === 0 && <tr><td colSpan={11} className={`${td} py-3 text-center text-xs text-slate-500`}>এই দিনে কোনো ধান ক্রয় নেই</td></tr>}
                 {d.paddy.map((l, i) => (
                   <tr key={l.voucherId} className="align-top">
                     <td className={`${td} text-center tabular-nums`}>{toBnDigits(i + 1)}</td>
@@ -123,6 +128,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
                       <span className="block font-medium">{l.party}</span>
                     </td>
                     <td className={td}>{l.product}</td>
+                    <td className={td}>{l.godown}</td>
                     <td className={num}>{toBnDigits(l.bagCount)}</td>
                     <td className={num}>{formatQty(l.grossKg)}</td>
                     <td className={num}>{formatQty(l.dhaltaKg)}</td>
@@ -135,7 +141,7 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
               </tbody>
               <tfoot className="total-row report-summary">
                 <tr className="font-bold" id="paddy-totals">
-                  <td colSpan={3} className={`${td} text-right`}>মোট</td>
+                  <td colSpan={4} className={`${td} text-right`}>মোট</td>
                   <td className={num}>{toBnDigits(t.bags)}</td>
                   <td className={num}>{formatQty(t.grossKg)}</td>
                   <td className={num}>{formatQty(t.dhaltaKg)}</td>
@@ -151,6 +157,12 @@ export default async function DailyPurchasePrintPage({ searchParams }: { searchP
             মোট বস্তা <b>{toBnDigits(t.bags)}</b> · মোট নীট ওজন <b>{formatQty(t.netKg)} কেজি</b> · মোট মণ <b>{toBnDigits(t.mon.toFixed(2))}</b> · সর্বমোট টাকা <b>{money(t.total)}</b>
           </p>
         </section>
+
+        <GodownBreakdown
+          currency={cur}
+          columns={["অন্যান্য ক্রয় (মোট টাকা)", "ধান ক্রয় (মোট টাকা)", "মোট টাকা"]}
+          rows={d.byGodown.map((g) => ({ godown: g.godown, cells: [g.other, g.paddy, g.total] }))}
+        />
 
         <div className="signature-section pt-10 print:break-inside-avoid">
           <div className="grid grid-cols-3 gap-8 text-center text-xs font-bold text-black">

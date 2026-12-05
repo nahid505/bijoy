@@ -10,6 +10,7 @@ import { requirePermission } from "@/server/auth";
 import { readParams, type SearchParams } from "@/server/params";
 import { dailySales, formatSalesQuantity, quantityText } from "@/server/reports/daily-sales";
 import { voucherScopeWhere } from "@/server/party-scope";
+import { GodownBanner, GodownBreakdown, godownQuery } from "../../godown-parts";
 
 export const metadata: Metadata = { title: "ডেইলি বিক্রয় রিপোর্ট — প্রিন্ট" };
 
@@ -23,7 +24,7 @@ export default async function DailySalesPrintPage({ searchParams }: { searchPara
   const gate = featureForPath("/reports/daily-sales");
   if (gate && !ctx.features.includes(gate)) redirect(`/forbidden?feature=${gate}`);
   const p = await readParams(searchParams);
-  const d = await dailySales(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx) });
+  const d = await dailySales(ctx.business.id, { date: p.date, scope: voucherScopeWhere(ctx), warehouseId: p.warehouseId });
   const cur = ctx.business.currencySymbol;
   const money = (n: number) => formatMoney(n, cur);
 
@@ -35,15 +36,16 @@ export default async function DailySalesPrintPage({ searchParams }: { searchPara
       <div className="no-print mb-4 flex items-center justify-between border-b pb-3 px-2">
         <div className="flex items-center gap-2">
           <PrintButton label="🖨 প্রিন্ট / PDF" />
-          <Link prefetch={false} href={`/reports/daily-sales?date=${d.date}`} className="btn-secondary">
+          <Link prefetch={false} href={`/reports/daily-sales?date=${d.date}${godownQuery(p.warehouseId)}`} className="btn-secondary">
             ← রিপোর্টে ফিরুন
           </Link>
         </div>
-        <p className="text-sm font-medium text-slate-600">তারিখ: {formatReportDateBangla(d.date)}</p>
+        <p className="text-sm font-medium text-slate-600">তারিখ: {formatReportDateBangla(d.date)} · গোডাউন: {d.godownLabel}</p>
       </div>
 
       <div className="print-area space-y-4 p-4 print:p-0">
-        <PrintHeader business={ctx.business} title="ডেইলি বিক্রয় রিপোর্ট" subtitle={formatReportDateBangla(d.date)} />
+        <PrintHeader business={ctx.business} title="ডেইলি বিক্রয় রিপোর্ট" subtitle={`${formatReportDateBangla(d.date)} — গোডাউন: ${d.godownLabel}`} />
+        <GodownBanner label={d.godownLabel} filtered={d.godownFiltered} />
 
         <div className="overflow-x-auto print:overflow-visible">
           <table id="sales-table" className="w-full min-w-[46rem] border-collapse border border-black text-sm print:min-w-0">
@@ -136,6 +138,7 @@ export default async function DailySalesPrintPage({ searchParams }: { searchPara
                             )}
                             <td className={`${td} ${bottomBorderClass}`}>
                               <span className="font-semibold">{item.product}</span>
+                              <span className="block text-xs font-bold">গোডাউন: {item.godown}</span>
                               {item.note && (
                                 <span className="block text-[11px] font-normal text-slate-500 print:text-black">
                                   {item.note}
@@ -246,6 +249,12 @@ export default async function DailySalesPrintPage({ searchParams }: { searchPara
             <b className="font-bold">কথায়:</b> <AmountInWords amount={d.net} />
           </p>
         </div>
+
+        <GodownBreakdown
+          currency={cur}
+          columns={["চালান/লাইন সংখ্যা", "মোট টাকা"]}
+          rows={d.byGodown.map((g) => ({ godown: g.godown, cells: [g.lines, g.amount] }))}
+        />
 
         <div className="signature-section pt-10 print:break-inside-avoid">
           <div className="grid grid-cols-3 gap-8 text-center text-xs font-bold text-black">
