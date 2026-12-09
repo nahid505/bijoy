@@ -2651,6 +2651,102 @@ model RentedMillFundTransaction {
 }
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
+// ভাড়া অটো মিল — হাজিরা খাতা ও বেতন/মজুরি (কর্মী, দৈনিক লেবার, ৭ দিন / মাসিক / দৈনিক পে-সাইকেল)
+// A payment creates one RentedMillExpense (cash out, counted in the 60:40 profit sheet); an advance is a cash-out
+// expense too, and is recovered against later wages, so wage + advance never counts a taka twice.
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+
+model RentedMillEmployee {
+  id          String   @id @default(cuid())
+  name        String   @db.Text
+  phone       String?  @db.Text
+  designation String?  @db.Text
+  kind        String   @default("STAFF") // "STAFF" | "LABOR"
+  payCycle    String   @default("MONTHLY") // "WEEKLY" | "MONTHLY" | "DAILY"
+  wageRate    Float    @default(0) // weekly salary / monthly salary / daily wage, by payCycle
+  otRate      Float    @default(0) // per overtime hour
+  joinDate    DateTime @default(now())
+  isActive    Boolean  @default(true)
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attendances RentedMillAttendance[]
+  advances    RentedMillAdvance[]
+  payrolls    RentedMillPayroll[]
+
+  @@index([kind])
+  @@index([payCycle])
+  @@index([isActive])
+}
+
+model RentedMillAttendance {
+  id         String             @id @default(cuid())
+  employeeId String
+  employee   RentedMillEmployee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime
+  status     String             @default("PRESENT") @db.VarChar(191) // "PRESENT" | "ABSENT" | "HALF" | "LEAVE"
+  otHours    Float              @default(0)
+  workNote   String?            @db.Text
+  dayWage    Float              @default(0) // daily labor: wage frozen when the day was entered (rate + OT)
+  payrollId  String?
+  payroll    RentedMillPayroll? @relation(fields: [payrollId], references: [id], onDelete: SetNull)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([payrollId])
+}
+
+model RentedMillAdvance {
+  id              String             @id @default(cuid())
+  employeeId      String
+  employee        RentedMillEmployee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date            DateTime
+  amount          Float
+  recovered       Float              @default(0)
+  notes           String?            @db.Text
+  status          String             @default("APPROVED") @db.VarChar(191)
+  expenseId       String?            @db.Text
+  createdByName   String             @db.Text
+  createdByUserId String?            @db.Text
+  createdAt       DateTime           @default(now())
+
+  @@index([employeeId])
+  @@index([date])
+}
+
+model RentedMillPayroll {
+  id              String             @id @default(cuid())
+  payrollNo       String             @unique
+  employeeId      String
+  employee        RentedMillEmployee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  cycle           String             @db.Text // "DAILY" | "WEEKLY" | "MONTHLY"
+  periodFrom      DateTime
+  periodTo        DateTime
+  paidDays        Float              @default(0)
+  otHours         Float              @default(0)
+  grossAmount     Float
+  advanceDeducted Float              @default(0)
+  netAmount       Float
+  paidDate        DateTime           @default(now())
+  status          String             @default("APPROVED")
+  expenseId       String?            @db.Text
+  advanceAlloc    String?            @db.Text // JSON [{id, amount}] so a cancelled payroll gives the advance back
+  notes           String?            @db.Text
+  createdByName   String             @db.Text
+  createdByUserId String?            @db.Text
+  createdAt       DateTime           @default(now())
+
+  attendances RentedMillAttendance[]
+
+  @@index([employeeId])
+  @@index([periodFrom])
+  @@index([status])
+}
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────
 // সুপারশপ POS (/pos) — a completely separate set of books: its own products, suppliers, purchases, production,
 // stock, bills, returns, shifts and CASH BOX. Nothing here writes a Voucher, a StockMovement or a main Product.
 // The ONLY link to the general books is cash: "ক্যাশ গ্রহণ / ফেরত" posts a JOURNAL between a main cash / bank ledger

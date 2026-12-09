@@ -19,6 +19,9 @@ export function RentedMillTabs({ role }: { role: RentedMillRole }) {
     { href: "/rented-mill/milling-bills", label: "⚖️ ছাটাই বিল ও লেজার" },
     { href: "/rented-mill/byproduct-sales", label: "🌾 ভুষি ও কুঁড়া" },
     { href: "/rented-mill/expenses", label: "💸 মিল খরচ" },
+    { href: "/rented-mill/hr/employees", label: "👷 কর্মী ও লেবার" },
+    { href: "/rented-mill/hr/attendance", label: "🗓️ হাজিরা খাতা" },
+    { href: "/rented-mill/hr/payroll", label: "💰 বেতন ও মজুরি" },
     ...(role === "SUPER_ADMIN"
       ? [{ href: "/rented-mill/settings", label: "⚙️ সেটিংস ও হিসাবরক্ষক" }]
       : []),

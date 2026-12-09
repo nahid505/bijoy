@@ -32,6 +32,8 @@ export const PERMISSION_GROUPS = [
       { key: "rented_mill:view", label: "ভাড়া অটো মিল দেখা (View Rented Mill)", hint: "ড্যাশবোর্ড, খতিয়ান ও রিপোর্ট শুধু দেখা" },
       { key: "rented_mill:manage", label: "ধান ক্রয়, হাস্কিং ও বিক্রি এন্ট্রি (Create/Edit Rented Mill Transactions)", hint: "ধান প্রাপ্তি, ছাটাই, বিল, ভুষি/কুঁড়া বিক্রয়, খরচ ও পেমেন্ট এন্ট্রি; অনুমোদনের আগের এন্ট্রি সম্পাদনা" },
       { key: "rented_mill:approve", label: "মালিক অনুমোদন ও মূল হিসাবে সেটেলমেন্ট (Approve & Settle / Profit Settlement)", hint: "এন্ট্রি অনুমোদন/বাতিল, অনুমোদিত এন্ট্রি সম্পাদনা, লাভ-ক্ষতি বণ্টন (সেটেলমেন্ট)" },
+      { key: "rented_mill:attendance", label: "হাজিরা খাতা ও কর্মী/লেবার প্রোফাইল (Attendance & Staff)", hint: "কর্মী ও দৈনিক লেবার যোগ/সম্পাদনা, দৈনিক হাজিরা ও ওভারটাইম এন্ট্রি" },
+      { key: "rented_mill:payroll", label: "বেতন, মজুরি ও অগ্রিম (Payroll, Wages & Advances)", hint: "দৈনিক মজুরি, ৭ দিন ও মাসিক বেতন প্রসেস, অগ্রিম/দাদন দেওয়া; মালিক অনুমোদনের আগে এন্ট্রি অপেক্ষমাণ থাকে" },
       { key: "rented_mill:partner", label: "পার্টনার ভিউ-অনলি অ্যাক্সেস (Partner View-Only)", hint: "পার্টনার হিসেবে শুধু দেখা — কোনো এন্ট্রি, পরিবর্তন বা মুছা নয়" },
     ],
   },
@@ -338,7 +340,7 @@ export const RENTED_MILL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((
 
 /** Any of the rented-mill keys opens its screens (read access); the action rules sit in resolveRentedMillRole. */
 export const RENTED_MILL_ACCESS = {
-  view: ["rented_mill:view", "rented_mill:manage", "rented_mill:approve", "rented_mill:partner"],
+  view: ["rented_mill:view", "rented_mill:manage", "rented_mill:approve", "rented_mill:partner", "rented_mill:attendance", "rented_mill:payroll"],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** The depot permission group's keys (business type DEPOT only). */

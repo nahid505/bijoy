@@ -73,6 +73,7 @@ export function ReportToolbar({
   millName,
   millAddress,
   fileName,
+  sheets,
   children,
 }: {
   basePath: string;
@@ -85,6 +86,8 @@ export function ReportToolbar({
   millName: string;
   millAddress: string;
   fileName: string;
+  /** rows to export when the on-screen tables hold inputs (otherwise the visible tables are read) */
+  sheets?: { name: string; rows: (string | number)[][] }[];
   children?: React.ReactNode;
 }) {
   const [busy, setBusy] = useState<"xlsx" | "csv" | null>(null);
@@ -102,7 +105,7 @@ export function ReportToolbar({
     millName,
     millAddress,
     rangeLabel,
-    sheets: scrapeTables(),
+    sheets: sheets ?? scrapeTables(),
   });
 
   async function exportXlsx() {

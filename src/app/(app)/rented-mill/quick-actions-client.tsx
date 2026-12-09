@@ -18,6 +18,7 @@ import {
   DEFAULT_DRYER_NAMES,
 } from "@/lib/rented-mill-types";
 import { formatBnCurrency, toBn, getBengaliDateLabel, toDateInput } from "@/lib/format";
+import { MillExpenseModal } from "./mill-expense-modal";
 import { DryerManagerModal } from "./dryer-manager-modal";
 import { ExpenseCategoryModal } from "./expense-category-modal";
 import {
@@ -510,9 +511,9 @@ export function QuickActionsClient({
                 </span>
               )}
             </div>
-            <h3 className="mt-3 text-lg font-black tracking-tight">মিল ভাড়া ও খরচ এন্ট্রি</h3>
+            <h3 className="mt-3 text-lg font-black tracking-tight">মিল ভাড়া ও খরচ এন্ট্রি</h3>
             <p className="text-xs text-rose-100 line-clamp-1">
-              মাসিক মিল ভাড়া, বিদ্যুৎ বিল, লেবার বা অন্য খরচ
+              মাসিক মিল ভাড়া, বিদ্যুৎ বিল, বেতন, দৈনিক হাজিরা ও অন্যান্য খরচ
             </p>
             <div className="mt-4 border-t border-white/20 pt-2 text-[11px] font-bold text-rose-50">
               আজকের মোট খরচ:{" "}
@@ -1018,142 +1019,16 @@ export function QuickActionsClient({
 
       {/* MODAL 2: Expense & Payment */}
       {activeModal === "EXPENSE" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
-          <form
-            id="dashboard-expense-modal-form"
-            onSubmit={handleExpenseSubmit}
-            className="flex max-h-[92dvh] sm:max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-          >
-            {/* Header (Fixed) */}
-            <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
-              <h3 className="text-base font-bold text-rose-900 flex items-center gap-2">
-                <span>💸</span> মিল ভাড়া ও খরচ এন্ট্রি
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setModalErrorMsg(null);
-                  setActiveModal(null);
-                }}
-                className="text-ink-400 hover:text-ink-700 text-lg font-bold shrink-0"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Body (Scrollable) */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-3.5 text-xs sm:text-sm">
-              {modalErrorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 border border-red-200 flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                    <span className="shrink-0">⚠️</span>
-                    <span className="min-w-0 break-words">{modalErrorMsg}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setModalErrorMsg(null)}
-                    className="text-red-500 hover:text-red-800 text-sm font-bold shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="font-semibold text-ink-700">খরচের খাত *</label>
-                  <button
-                    type="button"
-                    onClick={() => setShowCategoryManager(true)}
-                    className="text-[11px] text-rose-600 font-semibold hover:underline flex items-center gap-1 shrink-0"
-                  >
-                    <span>➕</span> নতুন খতিয়ান
-                  </button>
-                </div>
-                <select
-                  value={expCategory}
-                  onChange={(e) => setExpCategory(e.target.value)}
-                  className="input w-full font-semibold"
-                  required
-                >
-                  {categoryList.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="min-w-0">
-                  <label className="mb-1 block font-semibold text-ink-700">খরচের তারিখ *</label>
-                  <input
-                    type="date"
-                    value={expDate}
-                    onChange={(e) => setExpDate(e.target.value)}
-                    className="input w-full min-w-0"
-                    required
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
-                  <NumericField
-                    min="1"
-                    placeholder="যেমন: ২৫০০"
-                    value={expAmount} onValueChange={setExpAmount}
-                    className="input w-full min-w-0 font-bold text-rose-800 text-base"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-semibold text-ink-700">কার কাছে প্রদান (Paid To)</label>
-                <input
-                  type="text"
-                  placeholder="যেমন: মিল মালিক, বিদ্যুৎ অফিস, ড্রাইভার"
-                  value={expPaidTo}
-                  onChange={(e) => setExpPaidTo(e.target.value)}
-                  className="input w-full"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-semibold text-ink-700">খরচের বিস্তারিত বিবরণ</label>
-                <input
-                  type="text"
-                  placeholder="যেমন: মবিল ক্রয়, বেল্ট পরিবর্তন ইত্যাদি"
-                  value={expDescription}
-                  onChange={(e) => setExpDescription(e.target.value)}
-                  className="input w-full"
-                />
-              </div>
-            </div>
-
-            {/* Footer (Fixed) */}
-            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-4 py-3 sm:px-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setModalErrorMsg(null);
-                  setActiveModal(null);
-                }}
-                className="btn-outline text-xs"
-                disabled={isSubmitting}
-              >
-                বাতিল
-              </button>
-              <button
-                type="submit"
-                form="dashboard-expense-modal-form"
-                className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 font-bold text-xs shadow-xs"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? "সংরক্ষণ হচ্ছে..." : "খরচ সংরক্ষণ করুন"}
-              </button>
-            </div>
-          </form>
-        </div>
+        <MillExpenseModal
+          categories={categoryList}
+          onClose={() => setActiveModal(null)}
+          onManageCategories={() => setShowCategoryManager(true)}
+          onSaved={(m) => {
+            setSuccessMsg(m);
+            setActiveModal(null);
+            router.refresh();
+          }}
+        />
       )}
 
       {/* MODAL 3: Paddy Receipt */}
