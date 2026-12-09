@@ -9,12 +9,9 @@ import {
   resolveRentedMillRole,
 } from "@/lib/rented-mill";
 import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
-import {
-  AutoPrint,
-  PrintButton,
-  RentedMillTabs,
-  ReportPrintHeader,
-} from "../../rented-mill-ui";
+import { AutoPrint, RentedMillTabs, ReportPrintHeader } from "../../rented-mill-ui";
+import { ReportToolbar } from "../../report-toolbar";
+import { dayBounds, isDay, monthRange, parseDayRange, todayDhaka } from "@/lib/rented-mill-range";
 import { ExpenseRowActions } from "../../rented-mill-edit-modals";
 
 export const metadata: Metadata = {
@@ -24,7 +21,7 @@ export const metadata: Metadata = {
 export default async function ExpenseDetailsReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string; category?: string; print?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; date?: string; category?: string; print?: string }>;
 }) {
   const ctx = await requireContext();
   const settings = await getRentedMillSettings();
@@ -32,39 +29,32 @@ export default async function ExpenseDetailsReportPage({
 
   const sp = await searchParams;
   const shouldAutoPrint = sp.print === "true";
-  const range = sp.range || "month";
   const filterCat = sp.category || "";
 
   const configuredCategories = parseExpenseCategories(settings.expenseCategories);
 
-  const now = new Date();
-  let dateFilter: { gte?: Date; lte?: Date } | undefined;
-  let rangeLabel = "চলতি মাস";
-
-  if (range === "today") {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-    dateFilter = { gte: start, lte: end };
-    rangeLabel = `আজ (${getBengaliDateLabel(start)})`;
-  } else if (range === "month") {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-    dateFilter = { gte: start, lte: end };
-    rangeLabel = `${now.toLocaleString("bn-BD", { month: "long" })} ${toBn(now.getFullYear())}`;
-  } else if (range === "last-month") {
-    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
-    const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-    dateFilter = { gte: start, lte: end };
-    rangeLabel = "গত মাস";
-  } else if (range === "custom" && (sp.from || sp.to)) {
-    const gte = sp.from ? new Date(`${sp.from}T00:00:00`) : undefined;
-    const lte = sp.to ? new Date(`${sp.to}T23:59:59`) : undefined;
-    dateFilter = { gte, lte };
-    rangeLabel = `${sp.from ? toBn(sp.from) : ""} হতে ${sp.to ? toBn(sp.to) : ""}`;
-  } else if (range === "all") {
-    dateFilter = undefined;
-    rangeLabel = "সব সময়ের সার্বিক খরচ";
-  }
+  // from/to win; the old ?range=today|month|last-month presets are mapped onto the same two dates
+  const today = todayDhaka();
+  const presetRanges: Record<string, { from: string; to: string }> = {
+    today: { from: today, to: today },
+    month: monthRange(today),
+    "last-month": monthRange(today, 1),
+  };
+  const isAll = sp.range === "all" && !isDay(sp.from) && !isDay(sp.to);
+  const dayRange = parseDayRange(
+    isDay(sp.from) || isDay(sp.to) ? sp : {},
+    (sp.range && presetRanges[sp.range]) || presetRanges.month,
+  );
+  const range = isAll
+    ? "all"
+    : (Object.keys(presetRanges).find((k) => presetRanges[k].from === dayRange.from && presetRanges[k].to === dayRange.to) ?? "custom");
+  const bounds = dayBounds(dayRange);
+  const dateFilter: { gte: Date; lte: Date } | undefined = isAll ? undefined : { gte: bounds.start, lte: bounds.end };
+  const rangeLabel = isAll
+    ? "সব সময়ের সার্বিক খরচ"
+    : dayRange.isSingle
+      ? getBengaliDateLabel(bounds.start)
+      : `${getBengaliDateLabel(bounds.start)} থেকে ${getBengaliDateLabel(bounds.end)} (${toBn(dayRange.days)} দিন)`;
 
   const whereClause: any = {
     ...(dateFilter ? { date: dateFilter } : {}),
@@ -81,11 +71,13 @@ export default async function ExpenseDetailsReportPage({
 
   const buildUrl = (targetCat?: string, targetRange?: string) => {
     const p = new URLSearchParams();
-    const r = targetRange !== undefined ? targetRange : range;
-    if (r) p.set("range", r);
-    if (r === "custom") {
-      if (sp.from) p.set("from", sp.from);
-      if (sp.to) p.set("to", sp.to);
+    if (targetRange === "all") p.set("range", "all");
+    else {
+      const r = targetRange ? presetRanges[targetRange] : dayRange;
+      if (r && !(targetRange === undefined && isAll)) {
+        p.set("from", r.from);
+        p.set("to", r.to);
+      } else if (targetRange === undefined && isAll) p.set("range", "all");
     }
     const c = targetCat !== undefined ? targetCat : filterCat;
     if (c) p.set("category", c);
@@ -152,10 +144,20 @@ export default async function ExpenseDetailsReportPage({
               সব সময়
             </Link>
           </div>
-
-          <PrintButton label="A4 প্রিন্ট করুন" />
         </div>
       </div>
+
+      <ReportToolbar
+        basePath="/rented-mill/reports/expense-details"
+        from={dayRange.from}
+        to={dayRange.to}
+        extra={filterCat ? { category: filterCat } : {}}
+        title="খরচের বিস্তারিত বিবরণ রিপোর্ট"
+        rangeLabel={rangeLabel}
+        millName={settings.millName}
+        millAddress={settings.millAddress}
+        fileName="expense-details"
+      />
 
       {/* Category Filter Pills (Screen Only) */}
       <div className="flex flex-wrap items-center gap-1.5 no-print rounded-xl border border-rule bg-slate-50 p-2.5">

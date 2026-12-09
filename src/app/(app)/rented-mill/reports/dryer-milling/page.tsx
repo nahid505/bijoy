@@ -7,12 +7,9 @@ import {
   parseDryerNames,
 } from "@/lib/rented-mill";
 import { getBengaliDateLabel, toBn } from "@/lib/format";
-import {
-  AutoPrint,
-  PrintButton,
-  RentedMillTabs,
-  ReportPrintHeader,
-} from "../../rented-mill-ui";
+import { AutoPrint, RentedMillTabs, ReportPrintHeader } from "../../rented-mill-ui";
+import { ReportToolbar } from "../../report-toolbar";
+import { dayBounds, parseDayRange } from "@/lib/rented-mill-range";
 import { DryerMillingClient, DryerMillingRowActions } from "./dryer-milling-client";
 
 export const metadata: Metadata = {
@@ -22,7 +19,7 @@ export const metadata: Metadata = {
 export default async function DryerMillingReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; print?: string }>;
+  searchParams: Promise<{ date?: string; from?: string; to?: string; print?: string }>;
 }) {
   const ctx = await requireContext();
   const settings = await getRentedMillSettings();
@@ -30,12 +27,11 @@ export default async function DryerMillingReportPage({
 
   const sp = await searchParams;
   const shouldAutoPrint = sp.print === "true";
-  const todayStr = new Date().toISOString().split("T")[0];
-  const selectedDateStr = sp.date || todayStr;
-
-  const targetDate = new Date(`${selectedDateStr}T00:00:00`);
-  const dayStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
-  const dayEnd = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59);
+  const range = parseDayRange(sp);
+  const { start: dayStart, end: dayEnd } = dayBounds(range);
+  const rangeLabel = range.isSingle
+    ? getBengaliDateLabel(dayStart)
+    : `${getBengaliDateLabel(dayStart)} থেকে ${getBengaliDateLabel(dayEnd)} (${toBn(range.days)} দিন)`;
 
   // Fetch entries on the selected date
   const [entries, allParties] = await Promise.all([
@@ -84,7 +80,7 @@ export default async function DryerMillingReportPage({
             দৈনিক ডায়ার / ছাটাই রিপোর্ট
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500">
-            {settings.millName}, {settings.millAddress} · তারিখ: <b>{getBengaliDateLabel(dayStart)}</b>
+            {settings.millName}, {settings.millAddress} · {range.isSingle ? "তারিখ" : "সময়কাল"}: <b>{rangeLabel}</b>
           </p>
         </div>
 
@@ -94,27 +90,26 @@ export default async function DryerMillingReportPage({
             role={role}
             dryerNames={parseDryerNames(settings.dryerNames)}
           />
-          <form method="GET" className="flex items-center gap-1.5">
-            <input
-              type="date"
-              name="date"
-              defaultValue={selectedDateStr}
-              className="rounded-lg border border-rule bg-white px-3 py-1.5 text-xs text-ink-900"
-            />
-            <button type="submit" className="btn-outline text-xs">
-              তারিখ পরিবর্তন
-            </button>
-          </form>
-          <PrintButton label="A4 প্রিন্ট করুন" />
         </div>
       </div>
+
+      <ReportToolbar
+        basePath="/rented-mill/reports/dryer-milling"
+        from={range.from}
+        to={range.to}
+        title="দৈনিক ডায়ার / ছাটাই রিপোর্ট"
+        rangeLabel={rangeLabel}
+        millName={settings.millName}
+        millAddress={settings.millAddress}
+        fileName="dryer-milling"
+      ></ReportToolbar>
 
       {/* Printable Report Header */}
       <ReportPrintHeader
         millName={settings.millName}
         millAddress={settings.millAddress}
         title="দৈনিক ডায়ার / ছাটাই রিপোর্ট"
-        subTitle={`হিসাবের তারিখ: ${getBengaliDateLabel(dayStart)}`}
+        subTitle={`${range.isSingle ? "হিসাবের তারিখ" : "হিসাবের সময়কাল"}: ${rangeLabel}`}
       />
 
       {/* Main Table */}
@@ -137,7 +132,7 @@ export default async function DryerMillingReportPage({
             {entries.length === 0 ? (
               <tr>
                 <td colSpan={role !== "PARTNER" ? 7 : 6} className="py-12 text-center text-slate-400 print:text-slate-600">
-                  নির্বাচিত তারিখে কোনো ডায়ার / ছাটাই এন্ট্রি নেই। উপরে <b>&ldquo;নতুন ডায়ার / ছাটাই এন্ট্রি&rdquo;</b> বাটনে ক্লিক করে তথ্য যোগ করুন।
+                  নির্বাচিত সময়ে কোনো ডায়ার / ছাটাই এন্ট্রি নেই। উপরে <b>&ldquo;নতুন ডায়ার / ছাটাই এন্ট্রি&rdquo;</b> বাটনে ক্লিক করে তথ্য যোগ করুন।
                 </td>
               </tr>
             ) : (

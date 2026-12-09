@@ -6,12 +6,9 @@ import {
   resolveRentedMillRole,
 } from "@/lib/rented-mill";
 import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
-import {
-  AutoPrint,
-  PrintButton,
-  RentedMillTabs,
-  ReportPrintHeader,
-} from "../../rented-mill-ui";
+import { AutoPrint, RentedMillTabs, ReportPrintHeader } from "../../rented-mill-ui";
+import { ReportToolbar } from "../../report-toolbar";
+import { dayBounds, parseDayRange } from "@/lib/rented-mill-range";
 import {
   ExpenseRowActions,
   PaymentRowActions,
@@ -27,7 +24,7 @@ export const metadata: Metadata = {
 export default async function DailyCashReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; print?: string }>;
+  searchParams: Promise<{ date?: string; from?: string; to?: string; print?: string }>;
 }) {
   const ctx = await requireContext();
   const settings = await getRentedMillSettings();
@@ -35,12 +32,11 @@ export default async function DailyCashReportPage({
 
   const sp = await searchParams;
   const shouldAutoPrint = sp.print === "true";
-  const todayStr = new Date().toISOString().split("T")[0];
-  const selectedDateStr = sp.date || todayStr;
-
-  const targetDate = new Date(`${selectedDateStr}T00:00:00`);
-  const dayStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
-  const dayEnd = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59);
+  const range = parseDayRange(sp);
+  const { start: dayStart, end: dayEnd } = dayBounds(range);
+  const rangeLabel = range.isSingle
+    ? getBengaliDateLabel(dayStart)
+    : `${getBengaliDateLabel(dayStart)} থেকে ${getBengaliDateLabel(dayEnd)} (${toBn(range.days)} দিন)`;
 
   // 1. Calculate opening balance (পূর্বের জমা) before this day
   const [
@@ -236,7 +232,7 @@ export default async function DailyCashReportPage({
       id: "opening",
       type: "OPENING",
       label: "পূর্বের জমা (পূর্ববর্তী অবশিষ্ট ক্যাশ)",
-      subDetails: "গতকাল পর্যন্ত চলমান অবশিষ্ট ক্যাশ স্থিতি",
+      subDetails: range.isSingle ? "গতকাল পর্যন্ত চলমান অবশিষ্ট ক্যাশ স্থিতি" : "শুরুর তারিখের আগ পর্যন্ত অবশিষ্ট ক্যাশ স্থিতি",
       amount: openingBalance,
     },
   ];
@@ -344,32 +340,29 @@ export default async function DailyCashReportPage({
             দৈনিক জমা খরচ রিপোর্ট
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500">
-            {settings.millName}, {settings.millAddress} · তারিখ: <b>{getBengaliDateLabel(dayStart)}</b>
+            {settings.millName}, {settings.millAddress} · {range.isSingle ? "তারিখ" : "সময়কাল"}: <b>{rangeLabel}</b>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <form method="GET" className="flex items-center gap-1.5">
-            <input
-              type="date"
-              name="date"
-              defaultValue={selectedDateStr}
-              className="rounded-lg border border-rule bg-white px-3 py-1.5 text-xs text-ink-900"
-            />
-            <button type="submit" className="btn-outline text-xs">
-              তারিখ পরিবর্তন
-            </button>
-          </form>
-          <PrintButton label="A4 প্রিন্ট করুন" />
-        </div>
       </div>
+
+      <ReportToolbar
+        basePath="/rented-mill/reports/daily-cash"
+        from={range.from}
+        to={range.to}
+        title="দৈনিক জমা খরচ রিপোর্ট"
+        rangeLabel={rangeLabel}
+        millName={settings.millName}
+        millAddress={settings.millAddress}
+        fileName="daily-cash"
+      ></ReportToolbar>
 
       {/* Printable Report Header */}
       <ReportPrintHeader
         millName={settings.millName}
         millAddress={settings.millAddress}
         title="দৈনিক জমা খরচ রিপোর্ট"
-        subTitle={`হিসাবের তারিখ: ${getBengaliDateLabel(dayStart)}`}
+        subTitle={`${range.isSingle ? "হিসাবের তারিখ" : "হিসাবের সময়কাল"}: ${rangeLabel}`}
       />
 
       {/* Side-by-side Dual Table (Left: Expenses, Right: Deposits & Cash summary) */}
@@ -396,7 +389,7 @@ export default async function DailyCashReportPage({
               {expenseRows.length === 0 ? (
                 <tr>
                   <td colSpan={role !== "PARTNER" ? 4 : 3} className="py-8 text-center text-slate-400 print:text-slate-600 print:py-4">
-                    আজ কোনো খরচের এন্ট্রি নেই
+                    নির্বাচিত সময়ে কোনো খরচের এন্ট্রি নেই
                   </td>
                 </tr>
               ) : (
@@ -541,7 +534,7 @@ export default async function DailyCashReportPage({
               {/* আজকের অবশিষ্ট ক্যাশ */}
               <tr className="border-t-2 border-rule bg-emerald-50/80 font-bold text-xs print:border-black print:bg-slate-200">
                 <td colSpan={2} className="py-2.5 px-3 text-right text-emerald-950 print:text-black text-sm print:text-xs print:py-1 print:px-1.5">
-                  আজকের অবশিষ্ট ক্যাশ:
+                  {range.isSingle ? "আজকের অবশিষ্ট ক্যাশ:" : "সময়কাল শেষের অবশিষ্ট ক্যাশ:"}
                 </td>
                 <td className="py-2.5 px-3 text-right text-emerald-800 print:text-black font-extrabold text-base print:text-sm print:py-1 print:px-1.5">
                   {formatBnCurrency(closingCashBalance)}
