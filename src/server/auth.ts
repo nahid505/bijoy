@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { prisma, num } from "@/lib/db";
 import { normalizeThresholds } from "@/lib/expiry";
 import { hasPermission, type Permission } from "@/lib/permissions";
-import { riceMillBlocked, supershopBlocked } from "@/lib/rice-mill";
+import { rentedMillBlocked, riceMillBlocked, supershopBlocked } from "@/lib/rice-mill";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, createSessionToken, verifySessionToken } from "@/lib/session";
 import { clientIpFrom, trustedProxyHops } from "@/lib/client-ip";
 import { activeSessionUser, createSession, revokeSession } from "./services/sessions";
@@ -262,7 +262,7 @@ export const getContext = cache(async (): Promise<AppContext | null> => {
     ? UNRESTRICTED
     : await loadPartyScope(b.id, user.id, restrictionsOf(m.role.permissions, isOwner));
   // the rice-mill keys open shared screens (paddy slips, milling batches, sales): refused outside a rice-mill business
-  const moduleBlocks = [...riceMillBlocked(strList(b.businessTypes)), ...supershopBlocked(strList(b.businessTypes))];
+  const moduleBlocks = [...riceMillBlocked(strList(b.businessTypes)), ...supershopBlocked(strList(b.businessTypes)), ...rentedMillBlocked(strList(b.businessTypes))];
   const permissions = eff?.blocked
     ? billingOnly
     : !on.has("MULTI_USER") && !isPrivileged

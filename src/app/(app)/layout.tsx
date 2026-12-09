@@ -42,12 +42,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }
     } catch {}
   }
-  const isRentedMillRestricted = isRentedMillAccountant || isRentedMillPartner;
+  const isRentedMillRestricted = (isRentedMillAccountant || isRentedMillPartner) && businessModules(ctx.business.businessTypes).has("RENTED_MILL");
 
   // suspended subscription: only billing / own account stay open (enforced in permissions as well)
   if (ctx.subscription?.blocked && !/^\/(billing|account|forbidden)(\/|$)/.test(path)) redirect("/billing?suspended=1");
   // সুপারশপ POS (/pos/*) needs the মুদি / সুপারশপ type; /pos/main-sale is the main books' sale screen and stays
   if (/^\/pos(\/|$)/.test(path) && !path.startsWith("/pos/main-sale") && !businessModules(ctx.business.businessTypes).has("SUPERSHOP")) redirect("/forbidden?module=SUPERSHOP");
+  if (/^\/rented-mill(\/|$)/.test(path) && !businessModules(ctx.business.businessTypes).has("RENTED_MILL")) redirect("/forbidden?module=RENTED_MILL");
   const gate = featureForPath(path);
   if (gate && !ctx.features.includes(gate)) redirect(`/forbidden?feature=${gate}`);
 

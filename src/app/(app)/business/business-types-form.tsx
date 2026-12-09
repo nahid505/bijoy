@@ -11,6 +11,7 @@ const MODULE_HINTS: Record<BusinessModule, string> = {
   DEPOT: "ডিপো ড্যাশবোর্ড, ডেলিভারি চালান, ডিলার, ডিপো পণ্য, কোম্পানি কমিশন, ডিপো ক্যাশ ও রিপোর্ট",
   SUPERSHOP: "নিজস্ব পণ্য, ক্রয়, উৎপাদন (মিষ্টি/দই), ক্যাশ বাক্স, শিফট, বিল ও দৈনিক/মাসিক রিপোর্ট — মূল হিসাব থেকে আলাদা",
   RICE_MILL: "ধান ক্রয় ও স্কেল, মিলিং, চাল ও উপজাত স্টক, চাল/কুঁড়া/ভূসি বিক্রয় ও মিল রিপোর্ট",
+  RENTED_MILL: "ভাড়া চালিত অটো রাইস মিলের ধান ক্রয়, হাস্কিং, ডেলিভারি ও ৬০:৪০ পার্টনার হিসাব",
 };
 
 export function BusinessTypesForm({ action, selected, canEdit }: { action: FormAction; selected: string[]; canEdit: boolean }) {

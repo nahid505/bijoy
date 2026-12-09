@@ -12,6 +12,7 @@ export const BUSINESS_TYPE_LABELS: Record<BusinessTypeKey, string> = {
   RESTAURANT: "রেস্টুরেন্ট / খাবার",
   MANUFACTURING: "উৎপাদন / কারখানা",
   AUTO_RICE_MILL: "অটো রাইস মিল",
+  RENTED_MILL: "ভাড়া অটো মিল ব্যবস্থাপনা",
   SERVICE: "সার্ভিস / মেরামত",
   DISTRIBUTION: "ডিস্ট্রিবিউশন / ডিলার",
   DEPOT: "ডিপো ব্যবসা",
@@ -24,15 +25,17 @@ export const BUSINESS_TYPE_LABELS: Record<BusinessTypeKey, string> = {
  *   DEPOT    depot management (dealers, challans, company commission …) — the DEPOT type
  *   SUPERSHOP  সুপারশপ POS (/pos: own products, purchases, production, cash box, reports) — the GROCERY type
  *   RICE_MILL  auto rice mill (paddy & weighbridge, milling, rice / by-product stock and sales, mill reports) — AUTO_RICE_MILL
+ *   RENTED_MILL  ভাড়া অটো মিল ব্যবস্থাপনা (/rented-mill: rented mill paddy, milling bills, deliveries, partner settlement) — RENTED_MILL
  * Core modules (dashboard, ledgers, reports, settings …) belong to no module and are always shown.
  */
-export type BusinessModule = "TRADING" | "DEPOT" | "RICE_MILL" | "SUPERSHOP";
+export type BusinessModule = "TRADING" | "DEPOT" | "RICE_MILL" | "SUPERSHOP" | "RENTED_MILL";
 
 export const MODULE_LABELS: Record<BusinessModule, string> = {
   TRADING: "বিক্রয়, পস, ক্রয় ও ইনভেন্টরি",
   DEPOT: "ডিপো ব্যবস্থাপনা",
   RICE_MILL: "অটো রাইস মিল ব্যবস্থাপনা",
   SUPERSHOP: "সুপারশপ POS",
+  RENTED_MILL: "ভাড়া অটো মিল ব্যবস্থাপনা",
 };
 
 export function businessModules(types: readonly string[]): Set<BusinessModule> {
@@ -41,6 +44,7 @@ export function businessModules(types: readonly string[]): Set<BusinessModule> {
   if (types.includes("DEPOT")) on.add("DEPOT");
   if (types.includes("AUTO_RICE_MILL")) on.add("RICE_MILL");
   if (types.includes("GROCERY")) on.add("SUPERSHOP");
+  if (types.includes("RENTED_MILL")) on.add("RENTED_MILL");
   return on;
 }
 

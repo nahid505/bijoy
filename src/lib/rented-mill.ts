@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { businessModules } from "./business-types";
+import { hasPermission, RENTED_MILL_ACCESS } from "./permissions";
 import type { AppContext } from "@/server/auth";
 import {
   DEFAULT_RENTED_MILL_SETTINGS,
@@ -39,6 +41,8 @@ export function resolveRentedMillRole(
   ctx: AppContext,
   settings: RentedMillSettingsData
 ): RentedMillRole {
+  // the module is off for this business (settings → ব্যবসার ধরন ও মডিউল): nobody works in it, not even a super admin
+  if (!businessModules(ctx.business.businessTypes).has("RENTED_MILL")) return "GUEST";
   // If user is Nahid Hasan / Super Admin, they have full control
   if (
     ctx.user.isSuperAdmin ||
@@ -47,6 +51,9 @@ export function resolveRentedMillRole(
   ) {
     return "SUPER_ADMIN";
   }
+
+  // every other user needs one of the four ভাড়া অটো মিল permissions (role → "রোল ও অনুমতি")
+  if (!hasPermission(ctx.permissions, RENTED_MILL_ACCESS.view)) return "GUEST";
 
   // Assigned Partner (Strict Read-Only)
   if (
@@ -72,9 +79,8 @@ export function resolveRentedMillRole(
     return "ACCOUNTANT";
   }
 
-  if (ctx.isOwner) {
-    return "SUPER_ADMIN";
-  }
-
-  return "GUEST";
+  // by permission: approve & settle = full control, manage = accountant (enters, edits pending), the rest read-only
+  if (hasPermission(ctx.permissions, "rented_mill:approve")) return "SUPER_ADMIN";
+  if (hasPermission(ctx.permissions, "rented_mill:manage")) return "ACCOUNTANT";
+  return "PARTNER";
 }

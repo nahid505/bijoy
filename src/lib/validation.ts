@@ -90,7 +90,7 @@ export const mobileSchema = z
   });
 
 /** Business types offered at sign-up (key → label in src/lib/business-types.ts). */
-export const BUSINESS_TYPES = ["RETAIL", "WHOLESALE", "PHARMACY", "GROCERY", "ELECTRONICS", "CLOTHING", "RESTAURANT", "MANUFACTURING", "AUTO_RICE_MILL", "SERVICE", "DISTRIBUTION", "DEPOT", "OTHER"] as const;
+export const BUSINESS_TYPES = ["RETAIL", "WHOLESALE", "PHARMACY", "GROCERY", "ELECTRONICS", "CLOTHING", "RESTAURANT", "MANUFACTURING", "AUTO_RICE_MILL", "RENTED_MILL", "SERVICE", "DISTRIBUTION", "DEPOT", "OTHER"] as const;
 
 /** Self-service sign-up: a new owner with a new business. */
 export const registrationSchema = z

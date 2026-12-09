@@ -243,6 +243,9 @@ model Business {
   posBatches          PosBatch[]
   posMovements        PosStockMovement[]
   posCashEntries      PosCashEntry[]
+  periodClosings      PeriodClosing[]
+  businessPartners    BusinessPartner[]
+  profitClosings      ProfitClosing[]
   posRecipes          PosRecipe[]
   auditLogs           AuditLog[]
   counters            Counter[]
@@ -3049,4 +3052,97 @@ model PosCashEntry {
 
   @@index([businessId, createdAt])
   @@index([businessId, type])
+}
+
+// ───────────────────────────── period closing (হিসাব সমাপনী) ─────────────────────────────
+
+/// A super-admin "close the books" run: old transactions are exported (Excel + book print) and removed, only the closing
+/// balances / stock stay as opening entries. DRAFT = prepared (export made), COMPLETED = data removed.
+model PeriodClosing {
+  id            String    @id @default(cuid())
+  businessId    String
+  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// last day (inclusive) that was closed
+  cutoffDate    DateTime
+  status        String    @default("DRAFT")
+  /// fingerprint of the data to be removed, taken when the Excel file was made — a change before confirming voids the export
+  digest        String
+  excelAt       DateTime?
+  excelName     String?
+  printAt       DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
+  /// JSON text: counts removed / kept and the closing figures
+  summary       String?
+
+  @@index([businessId, cutoffDate])
+  @@index([businessId, status])
+}
+
+// ───────────────────────────── profit closing & owner settlement ─────────────────────────────
+
+/// An owner / partner who shares the business profit (one owner = 100%).
+model BusinessPartner {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  sharePercent Decimal  @db.Decimal(7, 3)
+  /// the partner's own capital ledger (created on first use; the first partner uses the system CAPITAL account)
+  accountId    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([businessId, isActive])
+}
+
+/// One closed accounting period: the profit / loss was fixed and shared out. Nothing is deleted — history stays in the
+/// ledgers; the closing only locks the dates (Business.lockDate) and posts the owner settlement vouchers.
+model ProfitClosing {
+  id               String        @id @default(cuid())
+  businessId       String
+  business         Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  closingNo        String
+  fromDate         DateTime
+  toDate           DateTime
+  /// CLOSED | REOPENED
+  status           String        @default("CLOSED")
+  totalIncome      Decimal       @db.Decimal(14, 2)
+  totalExpense     Decimal       @db.Decimal(14, 2)
+  netProfit        Decimal       @db.Decimal(14, 2)
+  totalSales       Decimal       @default(0) @db.Decimal(14, 2)
+  totalPurchase    Decimal       @default(0) @db.Decimal(14, 2)
+  openingStock     Decimal       @default(0) @db.Decimal(14, 2)
+  closingStock     Decimal       @default(0) @db.Decimal(14, 2)
+  /// Business.lockDate before this closing (restored on re-open)
+  previousLockDate DateTime?
+  note             String?
+  closedById       String
+  closedAt         DateTime      @default(now())
+  reopenedById     String?
+  reopenedAt       DateTime?
+  reopenNote       String?
+
+  shares ProfitShare[]
+
+  @@unique([businessId, closingNo])
+  @@index([businessId, toDate])
+}
+
+model ProfitShare {
+  id           String        @id @default(cuid())
+  closingId    String
+  closing      ProfitClosing @relation(fields: [closingId], references: [id], onDelete: Cascade)
+  partnerId    String?
+  partnerName  String
+  sharePercent Decimal       @db.Decimal(7, 3)
+  /// signed: profit share +, loss share −
+  amount       Decimal       @db.Decimal(14, 2)
+  /// PAYOUT (cash / bank handed over) | CAPITAL (added to the capital ledger) | CARRY (kept as the next period's balance)
+  mode         String
+  payAccountId String?
+  voucherId    String?
+
+  @@index([closingId])
 }

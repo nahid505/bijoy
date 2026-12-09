@@ -15,7 +15,7 @@ export default async function NewRolePage() {
   return (
     <>
       <PageHeader title="নতুন রোল" crumbs={[{ label: "রোল ও অনুমতি", href: "/roles" }, { label: "নতুন" }]} />
-      <section className="panel p-5"><RoleForm action={saveRoleAction.bind(null, null)} offFeatures={off} depot={isDepot(ctx.business.businessType)} riceMill={businessModules(ctx.business.businessTypes).has("RICE_MILL")} supershop={businessModules(ctx.business.businessTypes).has("SUPERSHOP")} /></section>
+      <section className="panel p-5"><RoleForm action={saveRoleAction.bind(null, null)} offFeatures={off} depot={isDepot(ctx.business.businessType)} riceMill={businessModules(ctx.business.businessTypes).has("RICE_MILL")} supershop={businessModules(ctx.business.businessTypes).has("SUPERSHOP")} rentedMill={businessModules(ctx.business.businessTypes).has("RENTED_MILL")} /></section>
     </>
   );
 }

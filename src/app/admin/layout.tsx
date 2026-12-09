@@ -18,6 +18,7 @@ const LINKS = [
   { href: "/admin/revenue", label: "আয়" },
   { href: "/admin/invoices", label: "ইনভয়েস" },
   { href: "/admin/audit", label: "অডিট লগ" },
+  { href: "/admin/closing", label: "হিসাব সমাপনী" },
   { href: "/admin/settings", label: "সেটিং" },
 ];
 

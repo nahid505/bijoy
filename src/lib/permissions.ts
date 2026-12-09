@@ -24,6 +24,18 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    // business type RENTED_MILL only (module RENTED_MILL): the role form hides the group elsewhere, saving drops the keys, auth blocks them.
+    // Where each one opens: RENTED_MILL_ACCESS below and resolveRentedMillRole in src/lib/rented-mill.ts.
+    label: "ভাড়া অটো মিল ব্যবস্থাপনা",
+    module: "RENTED_MILL",
+    permissions: [
+      { key: "rented_mill:view", label: "ভাড়া অটো মিল দেখা (View Rented Mill)", hint: "ড্যাশবোর্ড, খতিয়ান ও রিপোর্ট শুধু দেখা" },
+      { key: "rented_mill:manage", label: "ধান ক্রয়, হাস্কিং ও বিক্রি এন্ট্রি (Create/Edit Rented Mill Transactions)", hint: "ধান প্রাপ্তি, ছাটাই, বিল, ভুষি/কুঁড়া বিক্রয়, খরচ ও পেমেন্ট এন্ট্রি; অনুমোদনের আগের এন্ট্রি সম্পাদনা" },
+      { key: "rented_mill:approve", label: "মালিক অনুমোদন ও মূল হিসাবে সেটেলমেন্ট (Approve & Settle / Profit Settlement)", hint: "এন্ট্রি অনুমোদন/বাতিল, অনুমোদিত এন্ট্রি সম্পাদনা, লাভ-ক্ষতি বণ্টন (সেটেলমেন্ট)" },
+      { key: "rented_mill:partner", label: "পার্টনার ভিউ-অনলি অ্যাক্সেস (Partner View-Only)", hint: "পার্টনার হিসেবে শুধু দেখা — কোনো এন্ট্রি, পরিবর্তন বা মুছা নয়" },
+    ],
+  },
+  {
     label: "লেনদেন ভেরিফিকেশন ও অডিট",
     permissions: [
       {
@@ -321,6 +333,13 @@ export const REPORT_ACCESS = {
 /** The auto rice mill group's keys (module RICE_MILL only). */
 export const SUPERSHOP_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("module" in g && g.module === "SUPERSHOP" ? g.permissions.map((p) => p.key) : []));
 export const RICE_MILL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("module" in g && g.module === "RICE_MILL" ? g.permissions.map((p) => p.key) : []));
+
+export const RENTED_MILL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("module" in g && g.module === "RENTED_MILL" ? g.permissions.map((p) => p.key) : []));
+
+/** Any of the rented-mill keys opens its screens (read access); the action rules sit in resolveRentedMillRole. */
+export const RENTED_MILL_ACCESS = {
+  view: ["rented_mill:view", "rented_mill:manage", "rented_mill:approve", "rented_mill:partner"],
+} as const satisfies Record<string, readonly Permission[]>;
 
 /** The depot permission group's keys (business type DEPOT only). */
 export const DEPOT_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("depotOnly" in g && g.depotOnly ? g.permissions.map((p) => p.key) : []));

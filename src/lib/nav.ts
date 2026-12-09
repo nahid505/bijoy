@@ -1,4 +1,4 @@
-import { REPORT_ACCESS, type Permission } from "./permissions";
+import { RENTED_MILL_ACCESS, REPORT_ACCESS, type Permission } from "./permissions";
 import { RICE_MILL_ACCESS } from "./rice-mill";
 import { DEPOT_ACCESS } from "./depot";
 import type { BusinessModule } from "./business-types";
@@ -98,21 +98,22 @@ export const NAV: NavEntry[] = [
   },
   {
     key: "rented-mill",
+    module: "RENTED_MILL",
     label: "ভাড়া অটো মিল ব্যবস্থাপনা",
     icon: I.scale,
     highlight: true,
     children: [
-      { href: "/rented-mill", label: "ড্যাশবোর্ড ও ৫০:৫০ লাভ-ক্ষতি হিসাব", permission: "dashboard:view" },
-      { href: "/rented-mill/profit-settlement", label: "লাভ-ক্ষতি ও ৫০:৫০ বণ্টন", permission: "dashboard:view" },
-      { href: "/rented-mill/bank-and-partners", label: "ব্যাংক ও মালিক হিসাব", permission: "dashboard:view" },
-      { href: "/rented-mill/party-ledger", label: "পার্টি খতিয়ান", permission: "dashboard:view" },
-      { href: "/rented-mill/reports/daily-cash", label: "দৈনিক জমা খরচ রিপোর্ট", permission: "dashboard:view" },
-      { href: "/rented-mill/reports/paddy-receipt", label: "দৈনিক ধান প্রাপ্তি হিসাব", permission: "dashboard:view" },
-      { href: "/rented-mill/reports/dryer-milling", label: "দৈনিক ডায়ার / ছাটাই রিপোর্ট", permission: "dashboard:view" },
-      { href: "/rented-mill/reports/expense-details", label: "খরচের বিস্তারিত বিবরণ", permission: "dashboard:view" },
-      { href: "/rented-mill/milling-bills", label: "ধান ছাটাই বিল ও পার্টি লেজার", permission: "dashboard:view" },
-      { href: "/rented-mill/byproduct-sales", label: "ভুষি ও কুঁড়া বিক্রয়", permission: "dashboard:view" },
-      { href: "/rented-mill/expenses", label: "মিল ভাড়া ও যাবতীয় খরচ", permission: "dashboard:view" },
+      { href: "/rented-mill", label: "ড্যাশবোর্ড ও ৫০:৫০ লাভ-ক্ষতি হিসাব", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/profit-settlement", label: "লাভ-ক্ষতি ও ৫০:৫০ বণ্টন", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/bank-and-partners", label: "ব্যাংক ও মালিক হিসাব", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/party-ledger", label: "পার্টি খতিয়ান", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/reports/daily-cash", label: "দৈনিক জমা খরচ রিপোর্ট", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/reports/paddy-receipt", label: "দৈনিক ধান প্রাপ্তি হিসাব", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/reports/dryer-milling", label: "দৈনিক ডায়ার / ছাটাই রিপোর্ট", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/reports/expense-details", label: "খরচের বিস্তারিত বিবরণ", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/milling-bills", label: "ধান ছাটাই বিল ও পার্টি লেজার", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/byproduct-sales", label: "ভুষি ও কুঁড়া বিক্রয়", permission: RENTED_MILL_ACCESS.view },
+      { href: "/rented-mill/expenses", label: "মিল ভাড়া ও যাবতীয় খরচ", permission: RENTED_MILL_ACCESS.view },
       { href: "/rented-mill/settings", label: "সেটিংস ও হিসাবরক্ষক নির্ধারণ", permission: "business:manage" },
     ],
   },
@@ -147,6 +148,7 @@ export const NAV: NavEntry[] = [
       { href: "/accounts/bank", label: "ব্যাংক", permission: "accounts:view" },
       { href: "/accounts/debtors", label: "দেনাদার", permission: "accounts:view" },
       { href: "/accounts/creditors", label: "পাওনাদার", permission: "accounts:view" },
+      { href: "/accounts/profit-closing", label: "হিসাব ক্লোজ ও লাভ বণ্টন", permission: "accounts:manage" },
     ],
   },
   {
