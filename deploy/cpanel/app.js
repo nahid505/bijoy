@@ -25,4 +25,5 @@ if (fs.existsSync(envFile)) {
 process.env.HOSTNAME = process.env.BIND_HOST || "127.0.0.1";
 process.env.PORT = process.env.PORT || "3000";
 
+require("./internal-fetch.js"); // before server.js: lets redirects after a save load without a full page reload
 require("./server.js");
