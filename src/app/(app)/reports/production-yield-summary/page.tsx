@@ -101,6 +101,7 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
                 defaultValue={String(data.yieldBase)}
                 className="input w-36 sm:w-44 font-medium"
               >
+                <option value="40">৪০ কেজি (40 KG / মণ)</option>
                 <option value="75">৭৫ কেজি (75 KG)</option>
                 <option value="80">৮০ কেজি (80 KG)</option>
               </select>
@@ -349,7 +350,7 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
                   const isLoss = r.kind === "loss";
                   return (
                     <tr
-                      key={r.kind}
+                      key={`${r.kind}-${r.name}`}
                       className={`hover:bg-slate-50 print:break-inside-avoid ${
                         isRice ? "bg-emerald-50/40 font-medium" : isLoss ? "text-slate-500 italic" : ""
                       }`}
@@ -366,10 +367,12 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
                                 ? "bg-blue-600"
                                 : r.kind === "husk"
                                 ? "bg-yellow-700"
+                                : r.kind === "other"
+                                ? "bg-violet-600"
                                 : "bg-slate-400"
                             }`}
                           />
-                          <span>{t(r.name)}</span>
+                          <span>{r.kind === "other" ? r.name : t(r.name)}</span>
                         </div>
                       </td>
                       <td className={`${CELL} text-right tabular-nums whitespace-nowrap`}>

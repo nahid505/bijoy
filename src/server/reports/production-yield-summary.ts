@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma, num } from "@/lib/db";
 import { round2, round3 } from "@/lib/calc";
 import { dayOrToday, dayRange, formatDate, formatMoney, formatQty, monthStartInput, toBnDigits, toDateInput } from "@/lib/format";
-import { bagUnits, lineBags, millOutputKind, toKg } from "@/server/services/rice-mill";
+import { bagUnits, lineBags, millOutputKind, toKg, type MillOutputKind } from "@/server/services/rice-mill";
 import { KG_PER_MON } from "@/lib/paddy";
 import { godownLabel, resolveGodown, type GodownSel } from "./godown";
 import type { ReportDef, ReportRow } from "./types";
@@ -23,7 +23,7 @@ export interface RawMaterialRow {
 }
 
 export interface ProductionYieldRow {
-  kind: "rice" | "bran" | "broken" | "husk" | "loss";
+  kind: "rice" | "bran" | "broken" | "husk" | "other" | "loss";
   name: string;
   totalKg: number;
   totalBags: number | null;
@@ -132,6 +132,23 @@ function itemGodown(sel: GodownSel): Prisma.VoucherItemWhereInput {
 
 const CASH_PURCHASE = "নগদ ক্রয়";
 
+// A production output is rice, bran (কুঁড়া / ব্রান / ভুষি), broken rice (খুদ), husk (তুষ), or any other by-product
+// (কালোমাছি, কইন …) that gets its own row under its own name — nothing is folded into the rice or into the loss.
+const RICE_NAME = /চাল|চাউল|rice|আতপ|সিদ্ধ|সিদ্ধা|মিনিকেট|নাজির|বাসমতি|পোলাও|miniket|nazir|basmati|atap|siddha/i;
+const BRAN_EXTRA = /ব্রান|ভুষি|ভুষা|ভুসা|bhushi|bhusi/i;
+const BROKEN_EXTRA = /khud|khudi|kud\b|ক্ষুদি|খুদি/i;
+
+type OutputClass = { kind: MillOutputKind | "other"; key: string; name: string };
+export function classifyOutput(rawName: string): OutputClass {
+  const name = rawName.trim() || "অন্যান্য উপজাত";
+  const k = millOutputKind(name);
+  if (k !== "rice") return { kind: k, key: k, name };
+  if (BRAN_EXTRA.test(name)) return { kind: "bran", key: "bran", name };
+  if (BROKEN_EXTRA.test(name)) return { kind: "broken", key: "broken", name };
+  if (RICE_NAME.test(name)) return { kind: "rice", key: "rice", name };
+  return { kind: "other", key: `other:${name.toLowerCase()}`, name };
+}
+
 export async function productionYieldSummary(
   businessId: string,
   params: ProductionYieldSummaryParams,
@@ -143,7 +160,8 @@ export async function productionYieldSummary(
     fromDate = toDate;
     toDate = tmp;
   }
-  const yieldBase = params.yield_base === "80" || params.yield_standard === "80" ? 80 : 75;
+  const wantBase = params.yield_base ?? params.yield_standard;
+  const yieldBase = wantBase === "80" ? 80 : wantBase === "40" ? 40 : 75; // standard bag / maund weight in kg
   const range = dayRange(fromDate, toDate);
   const sel = await resolveGodown(businessId, params.warehouseId);
   const godown = await godownLabel(businessId, sel);
@@ -268,6 +286,7 @@ export async function productionYieldSummary(
   let totalMilledKg = 0;
   const outputsKg = { rice: 0, bran: 0, broken: 0, husk: 0 };
   const outputsBags = { rice: 0, bran: 0, broken: 0, husk: 0 };
+  const others = new Map<string, { name: string; kg: number; bags: number }>();
 
   for (const run of productionRuns) {
     const items = run.voucher.items;
@@ -278,10 +297,17 @@ export async function productionYieldSummary(
       if (item.direction < 0) {
         runInputKg = round3(runInputKg + kg);
       } else if (item.direction > 0) {
-        const kind = millOutputKind(item.product.name);
-        outputsKg[kind] = round3(outputsKg[kind] + kg);
+        const c = classifyOutput(item.product.name);
         const bags = lineBags(item, bagOf) ?? (yieldBase > 0 ? round2(kg / yieldBase) : 0);
-        outputsBags[kind] = round2(outputsBags[kind] + bags);
+        if (c.kind === "other") {
+          const o = others.get(c.key) ?? { name: c.name, kg: 0, bags: 0 };
+          o.kg = round3(o.kg + kg);
+          o.bags = round2(o.bags + bags);
+          others.set(c.key, o);
+        } else {
+          outputsKg[c.kind] = round3(outputsKg[c.kind] + kg);
+          outputsBags[c.kind] = round2(outputsBags[c.kind] + bags);
+        }
       }
     }
     totalMilledKg = round3(totalMilledKg + runInputKg);
@@ -332,7 +358,10 @@ export async function productionYieldSummary(
   };
 
   // 3. Section B: Production & Yield Analysis
-  const totalProducedGoodsKg = outputsKg.rice + outputsKg.bran + outputsKg.broken + outputsKg.husk;
+  const otherRows = [...others.values()].sort((a, b) => b.kg - a.kg);
+  const othersKg = round3(otherRows.reduce((s, o) => s + o.kg, 0));
+  const othersBags = round2(otherRows.reduce((s, o) => s + o.bags, 0));
+  const totalProducedGoodsKg = round3(outputsKg.rice + outputsKg.bran + outputsKg.broken + outputsKg.husk + othersKg);
   const processLossKg = totalMilledKg > totalProducedGoodsKg ? round3(totalMilledKg - totalProducedGoodsKg) : 0;
 
   const yieldPct = (partKg: number) => (totalMilledKg > 0 ? round2((partKg / totalMilledKg) * 100) : 0);
@@ -371,6 +400,14 @@ export async function productionYieldSummary(
       ratioPct: yieldPct(outputsKg.husk),
       perBagKg: yieldPerBagKg(outputsKg.husk),
     },
+    ...otherRows.map((o) => ({
+      kind: "other" as const,
+      name: o.name,
+      totalKg: o.kg,
+      totalBags: o.bags,
+      ratioPct: yieldPct(o.kg),
+      perBagKg: yieldPerBagKg(o.kg),
+    })),
     {
       kind: "loss",
       name: "প্রসেস লস (আর্দ্রতা ও ধুলাবালি ঘাটতি)",
@@ -387,7 +424,7 @@ export async function productionYieldSummary(
 
   const sectionBTotals = {
     totalKg: totalOutputKg,
-    totalBags: round2(outputsBags.rice + outputsBags.bran + outputsBags.broken + outputsBags.husk),
+    totalBags: round2(outputsBags.rice + outputsBags.bran + outputsBags.broken + outputsBags.husk + othersBags),
     ratioPct: totalOutputRatio,
     perBagKg: totalOutputPerBag,
   };
