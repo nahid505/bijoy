@@ -4,12 +4,15 @@ import { num } from "@/lib/db";
 import { formatDate, formatMoney, formatQty, toBnDigits } from "@/lib/format";
 import { yieldPercent } from "@/lib/production";
 import { ActionButton } from "@/components/forms";
-import { EmptyState, FilterBar, FilterField, PageHeader, Pagination, StatCard, TableWrap } from "@/components/ui";
+import { EmptyState, FilterBar, FilterField, PageHeader, Pagination, PrintHeader, StatCard, TableWrap } from "@/components/ui";
 import { can, requirePermission } from "@/server/auth";
 import { pageOf, readParams, totalPages, type SearchParams } from "@/server/params";
 import { riceMillTemplateAction } from "@/server/actions/production";
 import { listProductions, listRecipes, productionSummary } from "@/server/services/production";
 import { RICE_MILL_ACCESS } from "@/lib/rice-mill";
+import { GodownBanner, GodownSelect } from "@/app/(app)/reports/godown-parts";
+import { listGodowns } from "@/server/reports/godown";
+import { ProductionExport } from "./production-export";
 
 export const metadata: Metadata = { title: "উৎপাদন ব্যবস্থাপনা" };
 
@@ -25,14 +28,31 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const from = day(p.from) ?? monthStart;
   const to = day(p.to) ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const [summary, { rows, total }, recipes] = await Promise.all([
-    productionSummary(ctx.business.id, from, to),
-    listProductions(ctx.business.id, { from: day(p.from), to: day(p.to), recipeId: p.recipe || undefined, skip: page.skip, take: page.take }),
+  const godowns = await listGodowns(ctx.business.id);
+  const godown = godowns.find((g) => g.id === p.warehouseId); // an unknown id behaves like "all godowns"
+  const warehouseId = godown?.id;
+  const godownLabel = godown?.name ?? "সব গোডাউন (যৌথ)";
+  const [summary, { rows, total }, recipes, all] = await Promise.all([
+    productionSummary(ctx.business.id, from, to, warehouseId),
+    listProductions(ctx.business.id, { from: day(p.from), to: day(p.to), recipeId: p.recipe || undefined, warehouseId, skip: page.skip, take: page.take }),
     listRecipes(ctx.business.id),
+    listProductions(ctx.business.id, { from: day(p.from), to: day(p.to), recipeId: p.recipe || undefined, warehouseId, skip: 0, take: 5000 }),
   ]);
+  const godownOf = (v: (typeof rows)[number]) => [...new Set(v.items.map((i) => i.warehouse?.name).filter(Boolean))].join(", ") || "—";
+  const exportRows: (string | number)[][] = [
+    ["নং", "তারিখ", "গোডাউন", "রেসিপি", "কাঁচামাল", "উৎপাদন (ফলন)", "মোট ব্যয়"],
+    ...all.rows.map((v) => {
+      const ins = v.items.filter((i) => i.direction === -1);
+      const outs = v.items.filter((i) => i.direction === 1);
+      const text = (list: typeof ins) => list.map((i) => `${i.product.name}: ${formatQty(num(i.baseQuantity))} ${i.product.unit.name}`).join("; ");
+      return [v.voucherNo, formatDate(v.date), godownOf(v), v.productionRun?.recipe?.name ?? "—", text(ins), text(outs), num(v.amount)];
+    }),
+  ];
+  const rangeLabel = `${formatDate(day(p.from) ?? from)} – ${formatDate(day(p.to) ?? to)}`;
   const producedValue = summary.produced.reduce((s, x) => s + x.value, 0);
   return (
     <>
+      <PrintHeader business={ctx.business} title="উৎপাদন ও মিলিং রিপোর্ট" subtitle={`${rangeLabel} · গোডাউন: ${godownLabel}`} />
       <PageHeader
         title="উৎপাদন ব্যবস্থাপনা"
         description="কাঁচামাল থেকে তৈরি পণ্য — রেসিপি (BOM), উৎপাদন এন্ট্রি, বাই-প্রোডাক্ট, ফলন ও উৎপাদন ব্যয়"
@@ -82,18 +102,23 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
       )}
 
       <section className="panel">
-        <div className="panel-head"><h2 className="panel-title">উৎপাদন এন্ট্রি</h2></div>
+        <div className="panel-head flex flex-wrap items-center justify-between gap-2">
+          <h2 className="panel-title">উৎপাদন এন্ট্রি</h2>
+          <ProductionExport title="উৎপাদন ও মিলিং রিপোর্ট" business={ctx.business.name} address={ctx.business.address ?? ""} rangeLabel={rangeLabel} godown={godownLabel} rows={exportRows} fileName={`production-${(from).toISOString().slice(0, 10)}_${to.toISOString().slice(0, 10)}`} />
+        </div>
+        <GodownBanner label={godownLabel} filtered={!!godown} />
         <FilterBar action="/production">
           <FilterField label="তারিখ থেকে"><input type="date" name="from" defaultValue={p.from ?? ""} className="input w-40" /></FilterField>
           <FilterField label="পর্যন্ত"><input type="date" name="to" defaultValue={p.to ?? ""} className="input w-40" /></FilterField>
           <FilterField label="রেসিপি">
             <select name="recipe" defaultValue={p.recipe ?? ""} className="input w-52"><option value="">সব</option>{recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
           </FilterField>
+          {godowns.length > 0 && <GodownSelect godowns={godowns} value={warehouseId} withNone={false} />}
         </FilterBar>
         {rows.length === 0 ? <EmptyState message="এখনও কোনো উৎপাদন এন্ট্রি নেই" /> : (
           <TableWrap>
             <table className="table">
-              <thead><tr><th>নং / তারিখ</th><th>রেসিপি</th><th>কাঁচামাল</th><th>উৎপাদন (ফলন)</th><th className="text-right">মোট ব্যয়</th></tr></thead>
+              <thead><tr><th>নং / তারিখ</th><th>গোডাউন</th><th>রেসিপি</th><th>কাঁচামাল</th><th>উৎপাদন (ফলন)</th><th className="text-right">মোট ব্যয়</th></tr></thead>
               <tbody>
                 {rows.map((v) => {
                   const ins = v.items.filter((i) => i.direction === -1);
@@ -102,6 +127,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
                   return (
                     <tr key={v.id}>
                       <td><Link prefetch={false} href={`/production/${v.id}`} className="font-semibold text-brand-700 hover:underline">{v.voucherNo}</Link><span className="block text-xs text-slate-500">{formatDate(v.date)}</span></td>
+                      <td className="text-sm font-semibold">{godownOf(v)}</td>
                       <td className="text-sm">{v.productionRun?.recipe?.name ?? "—"}</td>
                       <td className="text-sm">{ins.map((i) => <span key={i.id} className="block">{i.product.name}: {formatQty(num(i.baseQuantity))} {i.product.unit.name}</span>)}</td>
                       <td className="text-sm">{outs.map((i) => <span key={i.id} className="block">{i.product.name}: {formatQty(num(i.baseQuantity))} {i.product.unit.name} <span className="text-xs text-slate-500">({toBnDigits(yieldPercent(num(i.baseQuantity), main))}%)</span></span>)}</td>

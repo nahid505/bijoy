@@ -599,7 +599,7 @@ export function ProductionForm({
           </Field>
         )}
         {multiWarehouse && warehouses.length > 1 && (
-          <Field label="গুদাম" name="warehouseId">
+          <Field label="গোডাউন (Godown)" name="warehouseId" hint="চাল, ভুষি ও কুঁড়া এই গোডাউনে জমা হবে">
             <select id="warehouseId" className="input" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
           </Field>
         )}

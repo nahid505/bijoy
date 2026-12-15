@@ -3,14 +3,14 @@ import { FilterField } from "@/components/ui";
 import { NO_GODOWN } from "@/server/reports/godown";
 
 /** The গোডাউন filter of the daily purchase / sales reports: all godowns together, one godown, or the unassigned entries. */
-export function GodownSelect({ godowns, value }: { godowns: { id: string; name: string }[]; value?: string }) {
-  const known = value && (value === NO_GODOWN || godowns.some((g) => g.id === value)) ? value : "";
+export function GodownSelect({ godowns, value, withNone = true }: { godowns: { id: string; name: string }[]; value?: string; withNone?: boolean }) {
+  const known = value && ((withNone && value === NO_GODOWN) || godowns.some((g) => g.id === value)) ? value : "";
   return (
     <FilterField label="গোডাউন (Godown / Warehouse)">
       <select name="warehouseId" id="warehouseId" defaultValue={known} className="input w-56 text-base">
         <option value="">সব গোডাউন (যৌথ)</option>
         {godowns.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-        <option value={NO_GODOWN}>অনির্ধারিত / সাধারণ</option>
+        {withNone && <option value={NO_GODOWN}>অনির্ধারিত / সাধারণ</option>}
       </select>
     </FilterField>
   );

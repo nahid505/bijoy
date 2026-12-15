@@ -76,6 +76,7 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
   const bagText = (b: number | null) => (b === null ? "—" : `${toBnDigits(Number.isInteger(b) ? String(b) : b.toFixed(2))} ${t("বস্তা")}`);
   const cell = "border border-slate-300 px-2 py-1.5 align-top print:border-slate-400 print:px-1.5 print:py-0.5 print:text-[10px]";
   const enteredBy = v.createdBy?.name?.trim() || "—";
+  const godownNames = [...new Set(v.items.map((i) => i.warehouse?.name).filter((n): n is string => !!n))].join(", ") || "—";
   const inBags = round2(inputs.reduce((s, l) => s + (l.bags ?? 0), 0));
   const outBags = round2(outputs.reduce((s, l) => s + (l.bags ?? 0), 0));
   const totalRawCost = profitAnalysis ? profitAnalysis.totalRawFifoCost : inputs.reduce((s, l) => s + l.cost, 0);
@@ -102,7 +103,7 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
       </div>
 
       <article className="panel print-area p-5 print:border-0 print:p-0" id="production-batch">
-        <PrintHeader business={ctx.business} title={`${t("উৎপাদন স্লিপ")} — ${v.voucherNo}`} subtitle={formatDate(v.date)} />
+        <PrintHeader business={ctx.business} title={`${t("উৎপাদন স্লিপ")} — ${v.voucherNo}`} subtitle={`${formatDate(v.date)} · ${t("গোডাউন")}: ${godownNames}`} />
 
         {/* ── the batch at a glance */}
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden" id="batch-cards">
@@ -114,6 +115,7 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
         <dl className="mb-5 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-4 print:hidden">
           <div><dt className="text-xs text-slate-500">{t("তারিখ")}</dt><dd>{formatDate(v.date)}</dd></div>
           <div><dt className="text-xs text-slate-500">{t("রেসিপি")}</dt><dd>{v.productionRun?.recipe?.name ?? "—"}</dd></div>
+          <div><dt className="text-xs text-slate-500">{t("গোডাউন")}</dt><dd className="font-semibold" id="batch-godown">{godownNames}</dd></div>
           <div><dt className="text-xs text-slate-500">{t("এন্ট্রিদাতা")}</dt><dd className="font-medium text-emerald-700 print:text-black" data-keep-lang id="batch-entered-by">{enteredBy}</dd></div>
           <div><dt className="text-xs text-slate-500">{t("রেফারেন্স")}</dt><dd data-keep-lang>{v.reference || "—"}</dd></div>
           {v.narration && <div className="sm:col-span-4 print:col-span-4"><dt className="text-xs text-slate-500">{t("বিবরণ")}</dt><dd data-keep-lang>{v.narration}</dd></div>}

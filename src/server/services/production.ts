@@ -432,16 +432,23 @@ export async function loadProduction(businessId: string, voucherId: string) {
   });
 }
 
-export async function listProductions(businessId: string, opts: { from?: Date; to?: Date; recipeId?: string; skip: number; take: number }) {
+/** Production entries of one গোডাউন: its lines' own godown, else the voucher's (empty id = all godowns). */
+function godownWhere(warehouseId?: string): Prisma.VoucherWhereInput {
+  if (!warehouseId) return {};
+  return { OR: [{ items: { some: { warehouseId } } }, { warehouseId, items: { none: { warehouseId: { not: null } } } }] };
+}
+
+export async function listProductions(businessId: string, opts: { from?: Date; to?: Date; recipeId?: string; warehouseId?: string; skip: number; take: number }) {
   const where: Prisma.VoucherWhereInput = {
     businessId, type: "PRODUCTION",
     ...(opts.from || opts.to ? { date: { ...(opts.from ? { gte: opts.from } : {}), ...(opts.to ? { lte: opts.to } : {}) } } : {}),
     ...(opts.recipeId ? { productionRun: { recipeId: opts.recipeId } } : {}),
+    ...godownWhere(opts.warehouseId),
   };
   const [rows, total] = await Promise.all([
     prisma.voucher.findMany({
       where, orderBy: [{ date: "desc" }, { createdAt: "desc" }], skip: opts.skip, take: opts.take,
-      include: { productionRun: { include: { recipe: { select: { name: true } } } }, items: { orderBy: { lineNo: "asc" }, include: { product: { select: { name: true, unit: { select: { name: true } } } } } } },
+      include: { productionRun: { include: { recipe: { select: { name: true } } } }, items: { orderBy: { lineNo: "asc" }, include: { product: { select: { name: true, unit: { select: { name: true } } } }, warehouse: { select: { name: true } } } } },
     }),
     prisma.voucher.count({ where }),
   ]);
@@ -449,16 +456,16 @@ export async function listProductions(businessId: string, opts: { from?: Date; t
 }
 
 /** Quantities consumed / produced per product in a period (dashboard summary). */
-export async function productionSummary(businessId: string, from: Date, to: Date) {
+export async function productionSummary(businessId: string, from: Date, to: Date, warehouseId?: string) {
   const moves = await prisma.stockMovement.groupBy({
     by: ["productId", "type"],
-    where: { businessId, type: { in: ["PRODUCTION_IN", "PRODUCTION_OUT"] }, date: { gte: from, lte: to } },
+    where: { businessId, type: { in: ["PRODUCTION_IN", "PRODUCTION_OUT"] }, date: { gte: from, lte: to }, ...(warehouseId ? { warehouseId } : {}) },
     _sum: { quantityIn: true, quantityOut: true, value: true },
   });
   const products = await prisma.product.findMany({ where: { id: { in: [...new Set(moves.map((m) => m.productId))] } }, select: { id: true, name: true, unit: { select: { name: true } } } });
   const name = new Map(products.map((p) => [p.id, p]));
-  const runs = await prisma.voucher.count({ where: { businessId, type: "PRODUCTION", date: { gte: from, lte: to } } });
-  const extra = await prisma.productionRun.aggregate({ where: { businessId, voucher: { date: { gte: from, lte: to } } }, _sum: { extraCost: true } });
+  const runs = await prisma.voucher.count({ where: { businessId, type: "PRODUCTION", date: { gte: from, lte: to }, ...godownWhere(warehouseId) } });
+  const extra = await prisma.productionRun.aggregate({ where: { businessId, voucher: { date: { gte: from, lte: to }, ...godownWhere(warehouseId) } }, _sum: { extraCost: true } });
   return {
     runs,
     extraCost: num(extra._sum.extraCost),
