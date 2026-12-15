@@ -246,6 +246,9 @@ model Business {
   posBatches           PosBatch[]
   posMovements         PosStockMovement[]
   posCashEntries       PosCashEntry[]
+  cdCommissions        CompanyDepotCommission[]
+  cdExpenses           CompanyDepotExpense[]
+  cdSetting            CompanyDepotSetting?
   periodClosings       PeriodClosing[]
   businessPartners     BusinessPartner[]
   profitClosings       ProfitClosing[]
@@ -3243,4 +3246,81 @@ model ProfitShare {
   voucherId    String?       @db.Text
 
   @@index([closingId])
+}
+
+// ───────────────────────────── ডিপো কমিশন ও ব্যয় হিসাব (module COMPANY_DEPOT, /company-depot) ─────────────────────────────
+// A depot owner's own simple books, apart from the company's software: the only income is the commission received from the
+// company, everything else is a depot expense. Net = commission − expenses (profit when positive, loss when negative).
+
+model CompanyDepotCommission {
+  id             String    @id @default(cuid())
+  businessId     String
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date           DateTime
+  amount         Decimal   @db.Decimal(14, 2)
+  /// "CASH" | "BANK"
+  method         String    @default("CASH") @db.VarChar(191)
+  /// bank ledger (Account.id) used when method = "BANK"; the cash / bank side of the books entry made on approval
+  bankAccountId  String?   @db.Text
+  /// cash ledger (Account.id) used when method = "CASH": the depot cash chosen in the module settings (else the main cash)
+  cashAccountId  String?   @db.Text
+  /// bill / period note, e.g. "নভেম্বর ২০২৬ কমিশন বিল"
+  reference      String?   @db.Text
+  note           String?   @db.Text
+  createdById    String    @db.Text
+  createdByName  String    @db.Text
+  /// "PENDING" (waiting for the owner) | "APPROVED" (counted in the books) | "REJECTED"
+  status         String    @default("APPROVED")
+  reviewedById   String?   @db.Text
+  reviewedByName String?   @db.Text
+  reviewedAt     DateTime?
+  /// reason of a rejection
+  reviewNote     String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([businessId, status, date])
+  @@index([businessId, date])
+}
+
+model CompanyDepotExpense {
+  id             String    @id @default(cuid())
+  businessId     String
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date           DateTime
+  /// "VEHICLE" | "DRIVER" | "LABOR" | "OTHER"
+  category       String
+  amount         Decimal   @db.Decimal(14, 2)
+  /// "CASH" | "BANK"
+  method         String    @default("CASH") @db.VarChar(191)
+  /// bank ledger (Account.id) used when method = "BANK"; the cash / bank side of the books entry made on approval
+  bankAccountId  String?   @db.Text
+  /// cash ledger (Account.id) used when method = "CASH": the depot cash chosen in the module settings (else the main cash)
+  cashAccountId  String?   @db.Text
+  note           String?   @db.Text
+  createdById    String    @db.Text
+  createdByName  String    @db.Text
+  /// "PENDING" (waiting for the owner) | "APPROVED" (counted in the books) | "REJECTED"
+  status         String    @default("APPROVED")
+  reviewedById   String?   @db.Text
+  reviewedByName String?   @db.Text
+  reviewedAt     DateTime?
+  /// reason of a rejection
+  reviewNote     String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([businessId, status, date])
+  @@index([businessId, date])
+  @@index([businessId, category])
+}
+
+/// ডিপো কমিশন ও ব্যয় হিসাব: one row per business. cashAccountId = the cash ledger the depot commission work runs on;
+/// the accountants assigned to it are UserPaymentAccount rows (they then see only that cash everywhere).
+model CompanyDepotSetting {
+  businessId    String   @id
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cashAccountId String?  @db.Text
+  updatedById   String?  @db.Text
+  updatedAt     DateTime @updatedAt
 }

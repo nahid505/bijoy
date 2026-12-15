@@ -126,6 +126,9 @@ export async function loadPartyScope(
   };
 }
 
+/** the assigned cash / bank payment accounts (null = every cash / bank account) */
+export const allowedPaymentAccounts = (ctx: ScopeCtx) => (isPrivileged(ctx) ? null : (ctx.partyScope.paymentAccounts ?? null));
+
 /** the assigned account heads (null = every head) */
 export const allowedAccounts = (ctx: ScopeCtx) => (isPrivileged(ctx) ? null : (ctx.partyScope.accounts ?? null));
 const partyRestricted = (ctx: ScopeCtx) => !isPrivileged(ctx) && (ctx.partyScope.customers !== null || ctx.partyScope.suppliers !== null);

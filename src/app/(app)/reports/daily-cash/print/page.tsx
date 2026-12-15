@@ -6,6 +6,7 @@ import { formatMoney, formatReportDateBangla, toBnDigits } from "@/lib/format";
 import { AutoPrint, PrintButton } from "@/components/forms";
 import { PrintHeader } from "@/components/ui";
 import { requirePermission } from "@/server/auth";
+import { allowedPaymentAccounts } from "@/server/party-scope";
 import { readParams, type SearchParams } from "@/server/params";
 import { cashLineDetail, cashScopeAccounts, dailyCash, type CashLine } from "@/server/reports/daily-cash";
 import { getT } from "@/server/i18n";
@@ -21,7 +22,7 @@ export default async function DailyCashPrintPage({ searchParams }: { searchParam
   const ctx = await requirePermission("accounts:view");
   if (!reportOpenFor(ctx, "daily-cash")) redirect("/forbidden");
   const p = await readParams(searchParams);
-  const [d, { all }] = await Promise.all([dailyCash(ctx.business.id, { date: p.date, scope: p.scope }), cashScopeAccounts(ctx.business.id)]);
+  const [d, { all }] = await Promise.all([dailyCash(ctx.business.id, { date: p.date, scope: p.scope, allowed: allowedPaymentAccounts(ctx) }), cashScopeAccounts(ctx.business.id, undefined, allowedPaymentAccounts(ctx))]);
   const cur = ctx.business.currencySymbol;
   const money = (n: number) => formatMoney(n, cur);
   const t = await getT();
@@ -31,7 +32,7 @@ export default async function DailyCashPrintPage({ searchParams }: { searchParam
   const accounts = all;
   const selectedAccountName =
     accounts.find((a) => a.id === d.scope)?.name ||
-    (d.scope === "cash-bank" ? "সকল নগদ ও ব্যাংক হিসাব" : "নগদ ক্যাশ");
+    (d.scope === "cash-bank" ? "সকল নগদ ও ব্যাংক হিসাব" : d.accounts.length === 1 ? d.accounts[0].name : "নগদ ক্যাশ");
   const formattedDate = formatReportDateBangla(d.date);
   const heading = `ডেইলী জমা খরচ হিসাব ------- ${selectedAccountName} ------ ${formattedDate}`;
   const bodyRows = Math.max(d.receipts.length + 1, d.payments.length, 6);

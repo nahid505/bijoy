@@ -9,7 +9,7 @@ import { isDepot, DEPOT_CASH_NAME } from "@/lib/depot";
 import { businessModules } from "@/lib/business-types";
 import { can, type AppContext } from "@/server/auth";
 import { getT } from "@/server/i18n";
-import { allowedAccounts } from "@/server/party-scope";
+import { allowedAccounts, allowedPaymentAccounts } from "@/server/party-scope";
 import { dailyCash } from "@/server/reports/daily-cash";
 import { balancesByKind, sumBalances } from "@/server/services/ledger";
 import { type BookFilter } from "@/lib/book";
@@ -60,7 +60,7 @@ export async function CashBookWidget({ ctx }: { ctx: AppContext }) {
   if (!can(ctx, "accounts:view")) return null;
   const t = await getT();
   const cur = ctx.business.currencySymbol;
-  const c = await dailyCash(ctx.business.id, {}).catch(() => null);
+  const c = await dailyCash(ctx.business.id, { allowed: allowedPaymentAccounts(ctx) }).catch(() => null);
   const row = (label: string, value: number, cls = "", id?: string) => (
     <div className="flex items-center justify-between gap-3 px-4 py-3 sm:py-2.5">
       <span className="text-sm sm:text-base font-medium text-slate-700 leading-relaxed">{label}</span>
@@ -101,7 +101,7 @@ export async function CashAndBalancesSection({ ctx }: { ctx: AppContext }) {
     const heads = allowedAccounts(ctx);
 
     const [c, cashRows, bankRows, depotBox] = await Promise.all([
-      dailyCash(ctx.business.id, {}).catch((err) => {
+      dailyCash(ctx.business.id, { allowed: allowedPaymentAccounts(ctx) }).catch((err) => {
         console.warn("[Dashboard] dailyCash error:", err);
         return null;
       }),

@@ -49,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // সুপারশপ POS (/pos/*) needs the মুদি / সুপারশপ type; /pos/main-sale is the main books' sale screen and stays
   if (/^\/pos(\/|$)/.test(path) && !path.startsWith("/pos/main-sale") && !businessModules(ctx.business.businessTypes).has("SUPERSHOP")) redirect("/forbidden?module=SUPERSHOP");
   if (/^\/rented-mill(\/|$)/.test(path) && !businessModules(ctx.business.businessTypes).has("RENTED_MILL")) redirect("/forbidden?module=RENTED_MILL");
+  if (/^\/company-depot(\/|$)/.test(path) && !businessModules(ctx.business.businessTypes).has("COMPANY_DEPOT")) redirect("/forbidden?module=COMPANY_DEPOT");
   const gate = featureForPath(path);
   if (gate && !ctx.features.includes(gate)) redirect(`/forbidden?feature=${gate}`);
 

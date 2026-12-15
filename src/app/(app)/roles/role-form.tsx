@@ -10,6 +10,7 @@ type Group = (typeof PERMISSION_GROUPS)[number];
 const isDepotGroup = (g: Group) => "depotOnly" in g && g.depotOnly;
 const isRentedGroup = (g: Group) => "module" in g && g.module === "RENTED_MILL";
 const isShopGroup = (g: Group) => "module" in g && g.module === "SUPERSHOP";
+const isCompanyDepotGroup = (g: Group) => "module" in g && g.module === "COMPANY_DEPOT";
 const isMillGroup = (g: Group) => "module" in g && g.module === "RICE_MILL";
 
 /** Card icon of each permission group. */
@@ -30,6 +31,7 @@ const ICONS: Record<string, string> = {
   "উৎপাদন (রেসিপি / BOM)": "🏭",
   "অটো রাইস মিল ব্যবস্থাপনা": "🌾",
   "ডিপো ব্যবস্থাপনা": "🏬",
+  "ডিপো কমিশন ও ব্যয় হিসাব": "🧮",
   "সাবস্ক্রিপশন ও বিলিং": "📄",
 };
 
@@ -42,6 +44,7 @@ export function RoleForm({
   riceMill = false,
   supershop = false,
   rentedMill = false,
+  companyDepot = false,
 }: {
   action: FormAction;
   defaults?: { name: string; description: string | null; permissions: string[] };
@@ -54,10 +57,12 @@ export function RoleForm({
   riceMill?: boolean;
   supershop?: boolean;
   rentedMill?: boolean;
+  /** ডিপো কমিশন ও ব্যয় হিসাব business: the group is shown */
+  companyDepot?: boolean;
 }) {
   const all = defaults?.permissions.includes("*") ?? false;
   const box = useRef<HTMLDivElement>(null);
-  const groups = PERMISSION_GROUPS.filter((g) => (!isDepotGroup(g) || depot) && (!isMillGroup(g) || riceMill) && (!isShopGroup(g) || supershop) && (!isRentedGroup(g) || rentedMill));
+  const groups = PERMISSION_GROUPS.filter((g) => (!isDepotGroup(g) || depot) && (!isMillGroup(g) || riceMill) && (!isShopGroup(g) || supershop) && (!isRentedGroup(g) || rentedMill) && (!isCompanyDepotGroup(g) || companyDepot));
   const editable = !readOnly && !all;
   // tick exactly the given keys (and nothing else); switched-off features stay as they are
   const tickOnly = (keys: readonly string[]) => {

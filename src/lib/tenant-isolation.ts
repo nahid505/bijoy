@@ -81,6 +81,9 @@ export const TENANT_SCOPED_MODELS = new Set([
   "PosBatch",
   "PosStockMovement",
   "PosCashEntry",
+  "CompanyDepotCommission",
+  "CompanyDepotExpense",
+  "CompanyDepotSetting",
 ]);
 
 /**

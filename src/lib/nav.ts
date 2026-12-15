@@ -1,4 +1,4 @@
-import { RENTED_MILL_ACCESS, REPORT_ACCESS, type Permission } from "./permissions";
+import { COMPANY_DEPOT_ACCESS, RENTED_MILL_ACCESS, REPORT_ACCESS, type Permission } from "./permissions";
 import { RICE_MILL_ACCESS } from "./rice-mill";
 import { DEPOT_ACCESS } from "./depot";
 import type { BusinessModule } from "./business-types";
@@ -115,6 +115,20 @@ export const NAV: NavEntry[] = [
       { href: "/rented-mill/byproduct-sales", label: "ভুষি ও কুঁড়া বিক্রয়", permission: RENTED_MILL_ACCESS.view },
       { href: "/rented-mill/expenses", label: "মিল ভাড়া ও যাবতীয় খরচ", permission: RENTED_MILL_ACCESS.view },
       { href: "/rented-mill/settings", label: "সেটিংস ও হিসাবরক্ষক নির্ধারণ", permission: "business:manage" },
+    ],
+  },
+  {
+    key: "company-depot",
+    module: "COMPANY_DEPOT",
+    label: "ডিপো কমিশন ও ব্যয় হিসাব",
+    icon: I.wallet,
+    highlight: true,
+    children: [
+      { href: "/company-depot", label: "ড্যাশবোর্ড (কমিশন, ব্যয়, লাভ-ক্ষতি)", permission: COMPANY_DEPOT_ACCESS.view },
+      { href: "/company-depot/commissions", label: "কমিশন এন্ট্রি", permission: COMPANY_DEPOT_ACCESS.view },
+      { href: "/company-depot/expenses", label: "ব্যয় এন্ট্রি", permission: COMPANY_DEPOT_ACCESS.view },
+      { href: "/company-depot/pending", label: "অপেক্ষমান লেনদেন", permission: COMPANY_DEPOT_ACCESS.view },
+      { href: "/company-depot/reports/profit-loss", label: "কমিশন বনাম ব্যয় লাভ-ক্ষতি রিপোর্ট", permission: COMPANY_DEPOT_ACCESS.view },
     ],
   },
   { key: "pos", label: "সুপারশপ POS", icon: I.receipt, href: "/pos", permission: ["pos:sell", "pos:manage", "pos:reports"], module: "SUPERSHOP" },

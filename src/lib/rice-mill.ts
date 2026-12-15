@@ -1,5 +1,5 @@
 // Auto rice mill (module RICE_MILL) — who may open each rice-mill screen.
-import { RENTED_MILL_PERMISSIONS, RICE_MILL_PERMISSIONS, SUPERSHOP_PERMISSIONS, type Permission } from "./permissions";
+import { COMPANY_DEPOT_PERMISSIONS, RENTED_MILL_PERMISSIONS, RICE_MILL_PERMISSIONS, SUPERSHOP_PERMISSIONS, type Permission } from "./permissions";
 import { businessModules } from "./business-types";
 
 /**
@@ -46,6 +46,11 @@ export function supershopBlocked(businessTypes: readonly string[]): Permission[]
 /** ভাড়া অটো মিল keys refused unless the business ticked that type. */
 export function rentedMillBlocked(businessTypes: readonly string[]): Permission[] {
   return businessModules(businessTypes).has("RENTED_MILL") ? [] : RENTED_MILL_PERMISSIONS;
+}
+
+/** ডিপো কমিশন ও ব্যয় হিসাব keys refused unless the business ticked that type. */
+export function companyDepotBlocked(businessTypes: readonly string[]): Permission[] {
+  return businessModules(businessTypes).has("COMPANY_DEPOT") ? [] : COMPANY_DEPOT_PERMISSIONS;
 }
 
 /** Rice-mill keys refused in this business: all of them unless its types switch the RICE_MILL module on. */

@@ -24,6 +24,7 @@ import { round2 } from "@/lib/calc";
 import { VOUCHER_TYPES, type VoucherTypeKey } from "@/lib/accounting";
 import { dayOrToday, dayRange, formatDate, formatDrCr, formatMoney } from "@/lib/format";
 import { balancesBefore } from "../services/ledger";
+import { allowedPaymentAccounts } from "../party-scope";
 import type { ReportDef, ReportRow } from "./types";
 
 export type CashScope = "cash" | "cash-bank" | string; // or one cash / bank account id
@@ -63,22 +64,27 @@ export interface DailyCash {
 }
 
 
-/** The cash / bank accounts a scope covers, and its label. */
-export async function cashScopeAccounts(businessId: string, scope?: string) {
+/**
+ * The cash / bank accounts a scope covers, and its label.
+ * allowed = a member restricted to assigned cash / bank accounts (UserPaymentAccount): only those exist for them, so every scope — also a
+ * hand-typed ?scope=<other id> — stays inside the list. null = every account.
+ */
+export async function cashScopeAccounts(businessId: string, scope?: string, allowed: string[] | null = null) {
   const all = await prisma.account.findMany({
-    where: { businessId, kind: { in: ["CASH", "BANK"] } },
+    where: { businessId, kind: { in: ["CASH", "BANK"] }, ...(allowed ? { id: { in: allowed } } : {}) },
     orderBy: [{ kind: "asc" }, { name: "asc" }],
     select: { id: true, name: true, kind: true, isActive: true },
   });
   const one = scope && scope !== "cash" && scope !== "cash-bank" ? all.find((a) => a.id === scope) : undefined;
   if (one) return { scope: one.id, label: one.name, accounts: [one], all };
   if (scope === "cash-bank") return { scope: "cash-bank", label: "নগদ ও ব্যাংক", accounts: all, all };
-  return { scope: "cash", label: "নগদ তহবিল", accounts: all.filter((a) => a.kind === "CASH"), all };
+  const cashOnly = all.filter((a) => a.kind === "CASH");
+  return { scope: "cash", label: "নগদ তহবিল", accounts: cashOnly.length || !allowed ? cashOnly : all, all };
 }
 
-export async function dailyCash(businessId: string, params: { date?: string; scope?: string }): Promise<DailyCash> {
+export async function dailyCash(businessId: string, params: { date?: string; scope?: string; allowed?: string[] | null }): Promise<DailyCash> {
   const date = dayOrToday(params.date);
-  const { scope, label, accounts } = await cashScopeAccounts(businessId, params.scope);
+  const { scope, label, accounts } = await cashScopeAccounts(businessId, params.scope, params.allowed ?? null);
   const ids = accounts.map((a) => a.id);
   const range = dayRange(date, date) as { gte: Date; lt: Date };
 
@@ -215,7 +221,7 @@ export const DAILY_CASH_REPORT: ReportDef = {
   filters: [],
   permission: "accounts:view",
   async run(ctx, p) {
-    const d = await dailyCash(ctx.business.id, { date: p.date, scope: p.scope });
+    const d = await dailyCash(ctx.business.id, { date: p.date, scope: p.scope, allowed: allowedPaymentAccounts(ctx) });
     const cur = ctx.business.currencySymbol;
     const line = (l: CashLine, i: number): ReportRow => ({ href: `/vouchers/v/${l.voucherId}`, cells: { no: String(i + 1), voucher: l.voucherNo, particulars: [cashLineTitle(l), cashLineDetail(l, (n) => formatDrCr(n, cur))].filter(Boolean).join(" — "), amount: l.amount } });
     const rows: ReportRow[] = [
@@ -233,7 +239,7 @@ export const DAILY_CASH_REPORT: ReportDef = {
       d.scope === "cash-bank"
         ? "সকল নগদ ও ব্যাংক হিসাব"
         : d.scope === "cash"
-        ? "নগদ ক্যাশ"
+        ? (d.accounts.length === 1 ? d.accounts[0].name : "নগদ ক্যাশ")
         : d.scopeLabel;
     return {
       title: "ডেইলী জমা-খরচ হিসাব",

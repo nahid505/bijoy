@@ -74,6 +74,7 @@ export function ReportToolbar({
   millAddress,
   fileName,
   sheets,
+  exportUrl = "/api/rented-mill/export",
   children,
 }: {
   basePath: string;
@@ -88,6 +89,8 @@ export function ReportToolbar({
   fileName: string;
   /** rows to export when the on-screen tables hold inputs (otherwise the visible tables are read) */
   sheets?: { name: string; rows: (string | number)[][] }[];
+  /** where the Excel file is built (each module has its own access check) */
+  exportUrl?: string;
   children?: React.ReactNode;
 }) {
   const [busy, setBusy] = useState<"xlsx" | "csv" | null>(null);
@@ -111,7 +114,7 @@ export function ReportToolbar({
   async function exportXlsx() {
     setBusy("xlsx");
     try {
-      const res = await fetch("/api/rented-mill/export", {
+      const res = await fetch(exportUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload()),

@@ -36,6 +36,18 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    // business type COMPANY_DEPOT only (module COMPANY_DEPOT): the role form hides the group elsewhere, saving drops the keys, auth blocks them.
+    // Where each one opens: COMPANY_DEPOT_ACCESS below.
+    label: "ডিপো কমিশন ও ব্যয় হিসাব",
+    module: "COMPANY_DEPOT",
+    permissions: [
+      { key: "company_depot:view", label: "ডিপো কমিশন ও ব্যয় হিসাব দেখা (View)", hint: "ড্যাশবোর্ড, কমিশন ও ব্যয়ের তালিকা, লাভ-ক্ষতি রিপোর্ট দেখা, প্রিন্ট ও Excel" },
+      { key: "company_depot:entry", label: "কমিশন ও ব্যয় এন্ট্রি জমা (Entry / Submit)", hint: "কমিশন ও ব্যয়ের এন্ট্রি জমা দেওয়া। অনুমোদন-অনুমতি না থাকলে এন্ট্রি 'অপেক্ষমান' থাকে, মালিক অনুমোদন করলে তবেই মূল হিসাবে যোগ হয়" },
+      { key: "company_depot:approve", label: "অপেক্ষমান লেনদেন অনুমোদন / বাতিল (Approve / Reject)", hint: "হিসাবরক্ষকের জমা দেওয়া অপেক্ষমান কমিশন ও ব্যয় অনুমোদন করা বা বাতিল করা। এই অনুমতি থাকলে নিজের এন্ট্রি সরাসরি মূল হিসাবে যোগ হয়" },
+      { key: "company_depot:manage", label: "এন্ট্রি সম্পাদনা ও মুছা (Manage)", hint: "অনুমোদিত যেকোনো কমিশন বা ব্যয় এন্ট্রি সংশোধন ও মুছে ফেলা" },
+    ],
+  },
+  {
     label: "লেনদেন ভেরিফিকেশন ও অডিট",
     permissions: [
       {
@@ -339,6 +351,16 @@ export const RENTED_MILL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((
 /** Any of the rented-mill keys opens its screens (read access); the action rules sit in resolveRentedMillRole. */
 export const RENTED_MILL_ACCESS = {
   view: ["rented_mill:view", "rented_mill:manage", "rented_mill:approve", "rented_mill:partner"],
+} as const satisfies Record<string, readonly Permission[]>;
+
+export const COMPANY_DEPOT_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => ("module" in g && g.module === "COMPANY_DEPOT" ? g.permissions.map((p) => p.key) : []));
+
+/** ডিপো কমিশন ও ব্যয় হিসাব: each list means "any of" — a higher key also opens what the lower ones do. */
+export const COMPANY_DEPOT_ACCESS = {
+  view: ["company_depot:view", "company_depot:entry", "company_depot:approve", "company_depot:manage"],
+  entry: ["company_depot:entry", "company_depot:approve", "company_depot:manage"],
+  approve: ["company_depot:approve"],
+  manage: ["company_depot:manage"],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** The depot permission group's keys (business type DEPOT only). */

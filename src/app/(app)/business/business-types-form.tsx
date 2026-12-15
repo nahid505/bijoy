@@ -12,6 +12,7 @@ const MODULE_HINTS: Record<BusinessModule, string> = {
   SUPERSHOP: "নিজস্ব পণ্য, ক্রয়, উৎপাদন (মিষ্টি/দই), ক্যাশ বাক্স, শিফট, বিল ও দৈনিক/মাসিক রিপোর্ট — মূল হিসাব থেকে আলাদা",
   RICE_MILL: "ধান ক্রয় ও স্কেল, মিলিং, চাল ও উপজাত স্টক, চাল/কুঁড়া/ভূসি বিক্রয় ও মিল রিপোর্ট",
   RENTED_MILL: "ভাড়া চালিত অটো রাইস মিলের ধান ক্রয়, হাস্কিং, ডেলিভারি ও ৬০:৪০ পার্টনার হিসাব",
+  COMPANY_DEPOT: "কোম্পানির কমিশন আয়, ডিপোর ব্যয় (গাড়ি, ড্রাইভার, লেবার, অন্যান্য) ও নিট লাভ-ক্ষতি — আলাদা সহজ হিসাব",
 };
 
 export function BusinessTypesForm({ action, selected, canEdit }: { action: FormAction; selected: string[]; canEdit: boolean }) {
