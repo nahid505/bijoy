@@ -8,10 +8,8 @@ import { toDateInput } from "@/lib/format";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/company-depot";
 import {
   deleteCompanyDepotCommissionAction,
-  approveCompanyDepotEntryAction,
   deleteCompanyDepotExpenseAction,
   companyDepotFormOptionsAction,
-  rejectCompanyDepotEntryAction,
   saveCompanyDepotCommissionAction,
   saveCompanyDepotExpenseAction,
 } from "@/server/actions/company-depot";
@@ -79,7 +77,6 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
       }
       router.refresh();
       onClose();
-      if (r.pending) window.alert(r.message);
     } catch {
       setErr("সংরক্ষণ করা যায়নি, ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।");
     } finally {
@@ -100,7 +97,7 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 text-sm sm:px-6 sm:text-base">
-          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">{isCommission ? "অনুমোদনের পর এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংকে যোগ হবে।" : "অনুমোদনের পর এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংক থেকে কমবে।"} অনুমোদনের আগে ক্যাশে কোনো পরিবর্তন হয় না।</p>
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">{isCommission ? "সংরক্ষণ করলেই এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংকে যোগ হবে।" : "সংরক্ষণ করলেই এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংক থেকে কমবে।"} যাচাই/অনুমোদন মূল হিসাবের নিজস্ব অনুমোদন কিউ থেকে হবে।</p>
           {err && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">⚠️ {err}</div>}
 
           {!isCommission && (
@@ -234,41 +231,6 @@ export function RowActions({ kind, entry }: { kind: EntryKind; entry: EntryIniti
       <button type="button" onClick={() => setEditing(true)} className="rounded-md border border-rule px-2 py-1 text-xs font-bold text-ink-700 hover:bg-ink-50" title="সংশোধন করুন">✏️ সংশোধন</button>
       <button type="button" onClick={remove} disabled={busy} className="rounded-md border border-red-200 px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50" title="মুছে ফেলুন">🗑️ মুছুন</button>
       {editing && <EntryModal kind={kind} initial={entry} onClose={() => setEditing(false)} />}
-    </div>
-  );
-}
-
-/** Approve / reject of one waiting entry (company_depot:approve). */
-export function ReviewActions({ kind, id }: { kind: EntryKind; id: string }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-
-  async function run(decision: "approve" | "reject") {
-    if (busy) return;
-    let reason = "";
-    if (decision === "approve") {
-      if (!window.confirm("এই লেনদেন অনুমোদন করলে এটি মূল কমিশন/ব্যয় ও লাভ-ক্ষতির হিসাবে যোগ হবে। অনুমোদন করবেন?")) return;
-    } else {
-      const r = window.prompt("বাতিলের কারণ লিখুন (ঐচ্ছিক)। হিসাবরক্ষক এটি দেখে সংশোধন করে আবার পাঠাতে পারবেন।", "");
-      if (r === null) return;
-      reason = r;
-    }
-    setBusy(true);
-    try {
-      const res = decision === "approve" ? await approveCompanyDepotEntryAction(kind, id) : await rejectCompanyDepotEntryAction(kind, id, reason);
-      if (!res.ok) window.alert(res.message);
-      router.refresh();
-    } catch {
-      window.alert("সম্পন্ন করা যায়নি, আবার চেষ্টা করুন।");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="flex items-center justify-center gap-1.5">
-      <button type="button" onClick={() => run("approve")} disabled={busy} className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">✔ অনুমোদন করুন</button>
-      <button type="button" onClick={() => run("reject")} disabled={busy} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">✖ বাতিল করুন</button>
     </div>
   );
 }

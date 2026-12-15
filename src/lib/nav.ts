@@ -127,7 +127,6 @@ export const NAV: NavEntry[] = [
       { href: "/company-depot", label: "ড্যাশবোর্ড (কমিশন, ব্যয়, লাভ-ক্ষতি)", permission: COMPANY_DEPOT_ACCESS.view },
       { href: "/company-depot/commissions", label: "কমিশন এন্ট্রি", permission: COMPANY_DEPOT_ACCESS.view },
       { href: "/company-depot/expenses", label: "ব্যয় এন্ট্রি", permission: COMPANY_DEPOT_ACCESS.view },
-      { href: "/company-depot/pending", label: "অপেক্ষমান লেনদেন", permission: COMPANY_DEPOT_ACCESS.view },
       { href: "/company-depot/reports/profit-loss", label: "কমিশন বনাম ব্যয় লাভ-ক্ষতি রিপোর্ট", permission: COMPANY_DEPOT_ACCESS.view },
     ],
   },

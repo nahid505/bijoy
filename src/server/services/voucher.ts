@@ -18,6 +18,7 @@ import { allocateSaleBatches, ensureInboundBatch, expiryLossAccount, requireBatc
 import { mirrorSalesToPurchaseProposal, mirrorPurchaseReturnToSalesReturnProposal } from "./intercompany";
 import type { BookKey } from "@/lib/book";
 import { TRANSFER_SOURCE } from "@/lib/depot";
+import { dropEntryOfVoucher } from "./company-depot-ledger";
 
 export const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
 
@@ -51,6 +52,7 @@ export async function loadEditable(tx: Tx, ctx: Ctx, id: string, type: VoucherTy
   if (v.type !== type) throw new UserError("ভাউচারের ধরন মিলছে না");
   if (isPayrollVoucher(v.sourceKey)) throw new UserError(PAYROLL_VOUCHER_MESSAGE);
   if (isPaddyLabourVoucher(v.sourceKey)) throw new UserError(PADDY_LABOUR_MESSAGE);
+  if (v.sourceKey?.startsWith("company-depot:")) throw new UserError("ডিপো কমিশন ও ব্যয় হিসাবের এন্ট্রি ডিপো মডিউল থেকে সংশোধন করুন (মুছে ফেলা এখান থেকেও যায়)");
   if (v.sourceKey?.startsWith(TRANSFER_SOURCE)) throw new UserError("ডিপো কমিশন স্থানান্তর সম্পাদনা করা যায় না — মুছে আবার স্থানান্তর করুন");
   return v;
 }
@@ -635,6 +637,7 @@ export async function deleteVoucher(ctx: Ctx, id: string) {
 
     const products = await clearPostings(tx, v.id);
     await tx.voucher.delete({ where: { id: v.id } });
+    await dropEntryOfVoucher(tx, ctx.businessId, v.sourceKey); // a depot commission / expense entry leaves the depot books with it
     // a paddy slip takes its labour payment with it (its entries cascade)
     await tx.voucher.deleteMany({ where: { businessId: ctx.businessId, sourceKey: `paddy-labour:${v.id}` } });
     // a depot commission transfer is two linked vouchers (depot + general): both go

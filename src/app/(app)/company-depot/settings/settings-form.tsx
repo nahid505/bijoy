@@ -39,7 +39,7 @@ export function SettingsForm({ cashOptions, members, initialCash, initialUsers }
 
       <section className="rounded-2xl border border-rule bg-white p-4 shadow-2xs sm:p-5">
         <h2 className="text-lg font-bold text-ink-900">১. ডিপো কমিশনের ক্যাশ অ্যাকাউন্ট</h2>
-        <p className="mt-1 text-sm text-slate-600">অনুমোদিত কমিশন ও ব্যয় (মাধ্যম ‘ক্যাশ’) এই ক্যাশে যোগ ও বিয়োগ হবে। এটিই ডিফল্ট ও অনুমোদিত ক্যাশ।</p>
+        <p className="mt-1 text-sm text-slate-600">কমিশন ও ব্যয় (মাধ্যম ‘ক্যাশ’) এই ক্যাশে যোগ ও বিয়োগ হবে। এটিই ডিফল্ট ক্যাশ।</p>
         <div className="mt-3 grid gap-2">
           {cashOptions.map((c) => (
             <label key={c.id} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 ${cash === c.id ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
@@ -55,7 +55,7 @@ export function SettingsForm({ cashOptions, members, initialCash, initialUsers }
 
       <section className="rounded-2xl border border-rule bg-white p-4 shadow-2xs sm:p-5">
         <h2 className="text-lg font-bold text-ink-900">২. এই ক্যাশ যে হিসাবরক্ষক পরিচালনা করবেন</h2>
-        <p className="mt-1 text-sm text-slate-600">নির্ধারিত হিসাবরক্ষক সিস্টেমে শুধু এই ক্যাশ অ্যাকাউন্টটিই দেখবেন (ডিপো ড্যাশবোর্ড, এন্ট্রি, অপেক্ষমান লেনদেন, ডেইলী জমা-খরচ ইত্যাদি)। তাঁর এন্ট্রি ‘অপেক্ষমান’ থাকবে, আপনি অনুমোদন করলে ক্যাশে যোগ হবে।</p>
+        <p className="mt-1 text-sm text-slate-600">নির্ধারিত হিসাবরক্ষক সিস্টেমে শুধু এই ক্যাশ অ্যাকাউন্টটিই দেখবেন (ডিপো ড্যাশবোর্ড, এন্ট্রি, ডেইলী জমা-খরচ ইত্যাদি)। তাঁর এন্ট্রি সঙ্গে সঙ্গে মূল হিসাবে যোগ হবে; যাচাই মূল হিসাবের অনুমোদন কিউ থেকে হবে।</p>
         <div className="mt-3 grid gap-2">
           {members.length === 0 ? (
             <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">মালিক ছাড়া কোনো সদস্য নেই। আগে ব্যবহারকারী ও রোল তৈরি করুন।</p>

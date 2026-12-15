@@ -1,11 +1,12 @@
 import "server-only";
 // ডিপো কমিশন ও ব্যয় হিসাব → মূল ব্যবসার ক্যাশ / ব্যাংক খাতা.
 //
-// An entry reaches the main books only when it is APPROVED, as one general-book voucher whose sourceKey is
+// Every entry is posted to the main books at once, as one general-book voucher whose sourceKey is
 // "company-depot:<kind>:<entry id>" — so posting is idempotent and an edit / delete finds its voucher again:
 //   commission  RECEIPT  Dr main cash (or the bank ledger) / Cr কোম্পানি কমিশন আয়
 //   expense     PAYMENT  Dr the category's expense ledger   / Cr main cash (or the bank ledger)
-// PENDING and REJECTED entries have no voucher, so they never touch the cash book.
+// Approval is the main books' own verification (অনুমোদন কিউ), not a separate depot step. Deleting the voucher there
+// removes the entry (voucher.ts calls dropEntryOfVoucher), and every depot query counts only entries whose voucher still exists.
 import { prisma, num } from "@/lib/db";
 import { UserError } from "@/lib/errors";
 import { round2 } from "@/lib/calc";
@@ -68,6 +69,21 @@ export interface PostableEntry {
 async function balanceOf(tx: Tx, businessId: string, accountId: string, exceptVoucherId?: string) {
   const s = await tx.journalEntry.aggregate({ where: { businessId, accountId, ...(exceptVoucherId ? { NOT: { voucherId: exceptVoucherId } } : {}) }, _sum: { debit: true, credit: true } });
   return round2(num(s._sum.debit) - num(s._sum.credit));
+}
+
+/** ids of the entries of one kind whose books voucher still exists — the only ones the depot pages count. */
+export async function liveEntryIds(businessId: string, kind: EntryKind): Promise<string[]> {
+  const prefix = sourceKeyOf(kind, "");
+  const vs = await prisma.voucher.findMany({ where: { businessId, sourceKey: { startsWith: prefix } }, select: { sourceKey: true } });
+  return vs.map((v) => v.sourceKey!.slice(prefix.length));
+}
+
+/** Called when a voucher is deleted in the main books: its depot entry goes too. */
+export async function dropEntryOfVoucher(tx: Pick<Tx, "companyDepotCommission" | "companyDepotExpense">, businessId: string, sourceKey: string | null): Promise<void> {
+  const m = /^company-depot:(commission|expense):(.+)$/.exec(sourceKey ?? "");
+  if (!m) return;
+  if (m[1] === "commission") await tx.companyDepotCommission.deleteMany({ where: { id: m[2], businessId } });
+  else await tx.companyDepotExpense.deleteMany({ where: { id: m[2], businessId } });
 }
 
 /** Creates (or, for an edit, rewrites) the books entry of an approved entry. Runs in the caller's transaction. */

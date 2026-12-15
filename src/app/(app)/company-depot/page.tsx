@@ -6,7 +6,7 @@ import { categoryLabel, entryDate, methodLabel } from "@/lib/company-depot";
 import { formatMoney, getBengaliDateLabel, toBn } from "@/lib/format";
 import { allowedPaymentAccounts } from "@/server/party-scope";
 import { mainCashBalances } from "@/server/services/company-depot-ledger";
-import { listCommissions, listExpenses, pendingTotals, periodSummary } from "@/server/services/company-depot";
+import { listCommissions, listExpenses, periodSummary } from "@/server/services/company-depot";
 import { AddButtons, type EntryKind } from "./entry-modal";
 import { CdTabs, CdToolbar, PrintHeader, resolveRange, SignatureLines, SummaryCards, type RangeParams } from "./company-depot-ui";
 
@@ -17,9 +17,8 @@ export default async function CompanyDepotDashboard({ searchParams }: { searchPa
   const range = resolveRange(await searchParams);
   const businessId = ctx.business.id;
   const scope = allowedPaymentAccounts(ctx);
-  const [cashNow, pending, sum, commissions, expenses] = await Promise.all([
+  const [cashNow, sum, commissions, expenses] = await Promise.all([
     mainCashBalances(businessId, scope),
-    pendingTotals(businessId, scope),
     periodSummary(businessId, range.from, range.to, scope),
     listCommissions(businessId, range.from, range.to, scope),
     listExpenses(businessId, range.from, range.to, undefined, scope),
@@ -58,7 +57,7 @@ export default async function CompanyDepotDashboard({ searchParams }: { searchPa
           <div>
             <p className="text-sm font-bold text-sky-900">🏦 {cashNow.restricted ? "আপনার নির্ধারিত ক্যাশ ব্যালেন্স" : "মূল ব্যবসার ক্যাশ ব্যালেন্স"} — {cashNow.cashName}</p>
             <p className={`mt-1 text-2xl font-extrabold sm:text-3xl ${cashNow.cash < 0 ? "text-red-700" : "text-sky-900"}`}>{formatMoney(cashNow.cash)}</p>
-            <p className="mt-0.5 text-xs text-slate-600">অনুমোদিত কমিশন যোগ ও অনুমোদিত ব্যয় বিয়োগ হয়ে এই ক্যাশে প্রতিফলিত হয়। অপেক্ষমান লেনদেন এতে ধরা হয় না।</p>
+            <p className="mt-0.5 text-xs text-slate-600">কমিশন যোগ ও ব্যয় বিয়োগ হয়ে এই ক্যাশে প্রতিফলিত হয়। মূল হিসাব থেকে কোনো লেনদেন মুছলে এখান থেকেও সরে যায়।</p>
           </div>
           <div className="text-right text-sm font-bold text-sky-900">
             {cashNow.mainCash && <p>মূল ক্যাশ ({cashNow.mainCash.name}): {formatMoney(cashNow.mainCash.balance)}</p>}
@@ -75,19 +74,6 @@ export default async function CompanyDepotDashboard({ searchParams }: { searchPa
           </div>
         )}
       </section>
-
-      <Link href="/company-depot/pending" prefetch={false} className={`no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 shadow-2xs transition ${pending.count > 0 ? "border-amber-400 bg-amber-50 hover:bg-amber-100" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
-        <div>
-          <p className="text-sm font-bold text-amber-900">⏳ অপেক্ষমান লেনদেন (অনুমোদনের অপেক্ষায়)</p>
-          <p className="mt-1 text-2xl font-extrabold text-amber-800 sm:text-3xl">{toBn(pending.count)}টি</p>
-          <p className="mt-0.5 text-xs text-slate-600">এগুলো উপরের কমিশন আয়, ব্যয় ও নিট লাভ-ক্ষতির হিসাবে যোগ হয়নি। সব তারিখের অপেক্ষমান লেনদেন এখানে ধরা হয়েছে।</p>
-        </div>
-        <div className="text-right text-sm font-bold">
-          <p className="text-emerald-700">কমিশন: {toBn(pending.commissionCount)}টি · {formatMoney(pending.commission)}</p>
-          <p className="text-rose-700">ব্যয়: {toBn(pending.expenseCount)}টি · {formatMoney(pending.expense)}</p>
-          <p className="mt-1 text-xs text-brand-700">দেখুন ও অনুমোদন করুন →</p>
-        </div>
-      </Link>
 
       <section>
         <h2 className="mb-2 text-base font-bold text-ink-900">খাতভিত্তিক ব্যয়</h2>

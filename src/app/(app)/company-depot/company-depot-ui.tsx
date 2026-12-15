@@ -4,8 +4,6 @@ import { entryDate } from "@/lib/company-depot";
 import { getBengaliDateLabel, toBn } from "@/lib/format";
 import { monthRange, parseDayRange, todayDhaka, type DayRange } from "@/lib/rented-mill-range";
 import type { AppContext } from "@/server/auth";
-import { allowedPaymentAccounts } from "@/server/party-scope";
-import { pendingTotals } from "@/server/services/company-depot";
 import { ReportToolbar } from "../rented-mill/report-toolbar";
 
 export type RangeParams = { from?: string; to?: string; date?: string };
@@ -22,12 +20,10 @@ const TABS = [
   { href: "/company-depot", label: "📊 ড্যাশবোর্ড" },
   { href: "/company-depot/commissions", label: "💰 কমিশন এন্ট্রি" },
   { href: "/company-depot/expenses", label: "💸 ব্যয় এন্ট্রি" },
-  { href: "/company-depot/pending", label: "⏳ অপেক্ষমান লেনদেন" },
   { href: "/company-depot/reports/profit-loss", label: "📑 লাভ-ক্ষতি রিপোর্ট" },
 ];
 
 export async function CdTabs({ active, ctx }: { active: string; ctx: AppContext }) {
-  const pending = (await pendingTotals(ctx.business.id, allowedPaymentAccounts(ctx))).count;
   const tabs = ctx.isOwner || ctx.user.isSuperAdmin ? [...TABS, { href: "/company-depot/settings", label: "⚙️ ক্যাশ ও হিসাবরক্ষক" }] : TABS;
   return (
     <nav className="no-print flex flex-wrap gap-1.5 border-b border-rule pb-3">
@@ -39,7 +35,6 @@ export async function CdTabs({ active, ctx }: { active: string; ctx: AppContext 
           className={`rounded-lg px-3.5 py-2 text-sm font-bold transition ${t.href === active ? "bg-brand-600 text-white shadow-xs" : "border border-rule bg-white text-ink-700 hover:bg-ink-50"}`}
         >
           {t.label}
-          {t.href === "/company-depot/pending" && pending > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-xs font-extrabold text-white">{toBn(pending)}</span>}
         </Link>
       ))}
     </nav>

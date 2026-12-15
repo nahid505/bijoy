@@ -1,9 +1,9 @@
 "use server";
 
 // ডিপো কমিশন ও ব্যয় হিসাব actions.
-// company_depot:entry submits entries. Without company_depot:approve an entry is PENDING and is not in the books until someone with approve accepts it.
-// An APPROVED entry is posted to the main cash / bank books (services/company-depot-ledger.ts) in the same transaction; edit and delete of an approved entry
-// rewrite / remove that posting, so the main cash always matches. company_depot:manage edits / deletes approved entries; the submitter may still change or withdraw their own PENDING / REJECTED ones.
+// company_depot:entry adds entries. Every entry is posted to the main cash / bank books (services/company-depot-ledger.ts) in the same transaction —
+// whether it is verified is the main books' own approval queue, there is no separate depot approval. Edit and delete rewrite / remove that posting,
+// so the main cash always matches; company_depot:manage edits / deletes. Deleting the voucher in the main books removes the entry too (voucher.ts).
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -18,7 +18,7 @@ import { assertPermission, can, type AppContext } from "../auth";
 import { audit } from "../audit";
 import { formToObject, guard, UserError } from "../action-utils";
 
-export type CompanyDepotResult = { ok: true; message: string; pending?: boolean } | { ok: false; message: string };
+export type CompanyDepotResult = { ok: true; message: string } | { ok: false; message: string };
 
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => (v ? v : null));
 const common = {
@@ -38,18 +38,18 @@ async function access(level: keyof typeof COMPANY_DEPOT_ACCESS): Promise<AppCont
 
 const who = (ctx: AppContext) => ctx.user.name || "ব্যবহারকারী";
 
-type Done = { message: string; pending?: boolean };
+type Done = { message: string };
 function done(r: Awaited<ReturnType<typeof guard<Done>>>): CompanyDepotResult {
   if (r.ok) {
     revalidatePath("/company-depot", "layout");
-    return { ok: true, message: r.data.message, pending: r.data.pending };
+    return { ok: true, message: r.data.message };
   }
   const first = r.errors && Object.values(r.errors).flat()[0];
   return { ok: false, message: first ? `${r.message}: ${first}` : r.message };
 }
 
 type Kind = "commission" | "expense";
-type Row = { id: string; status: string; createdById: string; amount: unknown; date: Date; method: string; bankAccountId: string | null; cashAccountId: string | null; note: string | null; reference?: string | null; category?: string };
+type Row = { id: string; createdById: string; amount: unknown; date: Date; method: string; bankAccountId: string | null; cashAccountId: string | null; note: string | null; reference?: string | null; category?: string };
 type Db = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 // The two entry tables have the same shape for everything below; only their Prisma delegate differs.
@@ -64,10 +64,9 @@ const entity = (k: Kind) => (k === "commission" ? "CompanyDepotCommission" : "Co
 const noun = (k: Kind) => (k === "commission" ? "কমিশন" : "ব্যয়");
 const postable = (r: Row): PostableEntry => ({ id: r.id, date: r.date, amount: num(r.amount), method: r.method, bankAccountId: r.bankAccountId, cashAccountId: r.cashAccountId, note: r.note, reference: r.reference, category: r.category });
 
-/** May this user change or withdraw the entry? manage: any; entry: only their own entry that is not approved yet. */
-function mayChange(ctx: AppContext, row: Row): boolean {
-  if (can(ctx, COMPANY_DEPOT_ACCESS.manage)) return true;
-  return can(ctx, COMPANY_DEPOT_ACCESS.entry) && row.createdById === ctx.user.id && row.status !== "APPROVED";
+/** Only company_depot:manage changes or deletes an entry (an accountant's wrong entry is deleted in the main books, which removes it here too). */
+function mayChange(ctx: AppContext): boolean {
+  return can(ctx, COMPANY_DEPOT_ACCESS.manage);
 }
 
 /** A member restricted to assigned cash accounts works only on entries settled through those. */
@@ -95,31 +94,27 @@ async function save(kind: Kind, id: string | null, fd: FormData): Promise<Done> 
   const details = { amount: input.amount, date: input.date, ...(kind === "expense" ? { category: (input as z.infer<typeof expenseSchema>).category } : {}) };
   const ledger = { businessId: ctx.business.id, userId: ctx.user.id };
   if (id) {
-    const out = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       const found = await table(tx, kind).findFirst({ where: { id, businessId: ctx.business.id } });
       if (!found) throw new UserError(`${noun(kind)} এন্ট্রি পাওয়া যায়নি`);
-      if (!mayChange(ctx, found)) throw new UserError("এই এন্ট্রি সংশোধনের অনুমতি আপনার নেই।");
+      if (!mayChange(ctx)) throw new UserError("এই এন্ট্রি সংশোধনের অনুমতি আপনার নেই।");
       assertScope(ctx, found);
       // an edit keeps the cash ledger the entry already has (only a switch to cash from bank picks one)
       if (input.method === "CASH" && found.cashAccountId) (data as Record<string, unknown>).cashAccountId = found.cashAccountId;
-      // an approved entry stays approved (and its books entry is rewritten); a pending or rejected one goes (back) to the approval queue
-      const resubmit = found.status !== "APPROVED";
-      await table(tx, kind).update({ where: { id }, data: { ...data, ...(resubmit ? { status: "PENDING", reviewedById: null, reviewedByName: null, reviewedAt: null, reviewNote: null } : {}) } });
-      if (!resubmit) await postEntry(tx, ledger, kind, postable({ ...found, ...data } as Row));
-      return resubmit;
+      await table(tx, kind).update({ where: { id }, data });
+      await postEntry(tx, ledger, kind, postable({ ...found, ...data } as Row));
     }, TX_OPTIONS);
     await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: entity(kind), entityId: id, details });
-    return out ? { message: `${noun(kind)} এন্ট্রি সংশোধন করে অনুমোদনের জন্য আবার জমা দেওয়া হয়েছে (অপেক্ষমান)।`, pending: true } : { message: `${noun(kind)} এন্ট্রি সংশোধন হয়েছে, মূল ক্যাশ/ব্যাংকের হিসাবও ঠিক করা হয়েছে।` };
+    return { message: `${noun(kind)} এন্ট্রি সংশোধন হয়েছে, মূল ক্যাশ/ব্যাংকের হিসাবও ঠিক করা হয়েছে।` };
   }
-  const approved = can(ctx, COMPANY_DEPOT_ACCESS.approve);
-  const meta = { businessId: ctx.business.id, createdById: ctx.user.id, createdByName: who(ctx), status: approved ? "APPROVED" : "PENDING", ...(approved ? { reviewedById: ctx.user.id, reviewedByName: who(ctx), reviewedAt: new Date() } : {}) };
+  const meta = { businessId: ctx.business.id, createdById: ctx.user.id, createdByName: who(ctx) };
   const rowId = await prisma.$transaction(async (tx) => {
     const row = kind === "commission" ? await tx.companyDepotCommission.create({ data: ({ ...data, ...meta } as never) }) : await tx.companyDepotExpense.create({ data: ({ ...data, ...meta } as never) });
-    if (approved) await postEntry(tx, ledger, kind, postable({ ...(row as unknown as Row) }));
+    await postEntry(tx, ledger, kind, postable({ ...(row as unknown as Row) }));
     return row.id;
   }, TX_OPTIONS);
-  await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "CREATE", entity: entity(kind), entityId: rowId, details: { ...details, status: meta.status } });
-  return approved ? { message: `${noun(kind)} এন্ট্রি সংরক্ষিত হয়েছে এবং মূল ক্যাশ/ব্যাংকের হিসাবে যোগ হয়েছে।` } : { message: `${noun(kind)} এন্ট্রি অনুমোদনের জন্য জমা হয়েছে। মালিক অনুমোদন করলে তবেই মূল হিসাবে ও ক্যাশে যোগ হবে।`, pending: true };
+  await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "CREATE", entity: entity(kind), entityId: rowId, details });
+  return { message: `${noun(kind)} এন্ট্রি সংরক্ষিত হয়েছে এবং মূল ক্যাশ/ব্যাংকের হিসাবে যোগ হয়েছে।` };
 }
 
 async function remove(kind: Kind, id: string): Promise<Done> {
@@ -127,30 +122,14 @@ async function remove(kind: Kind, id: string): Promise<Done> {
   const found = await prisma.$transaction(async (tx) => {
     const row = await table(tx, kind).findFirst({ where: { id, businessId: ctx.business.id } });
     if (!row) throw new UserError(`${noun(kind)} এন্ট্রি পাওয়া যায়নি`);
-    if (!mayChange(ctx, row)) throw new UserError("এই এন্ট্রি মুছে ফেলার অনুমতি আপনার নেই।");
+    if (!mayChange(ctx)) throw new UserError("এই এন্ট্রি মুছে ফেলার অনুমতি আপনার নেই।");
     assertScope(ctx, row);
-    if (row.status === "APPROVED") await unpostEntry(tx, { businessId: ctx.business.id, userId: ctx.user.id }, kind, id);
+    await unpostEntry(tx, { businessId: ctx.business.id, userId: ctx.user.id }, kind, id);
     await table(tx, kind).delete({ where: { id } });
     return row;
   }, TX_OPTIONS);
-  await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "DELETE", entity: entity(kind), entityId: id, details: { amount: Number(found.amount), date: found.date.toISOString().slice(0, 10), status: found.status } });
-  return { message: found.status === "APPROVED" ? `${noun(kind)} এন্ট্রি মুছে ফেলা হয়েছে, মূল ক্যাশ/ব্যাংকের হিসাব আগের অবস্থায় ফিরেছে।` : `${noun(kind)} এন্ট্রি মুছে ফেলা হয়েছে।` };
-}
-
-/** Approves (decision "APPROVED", posts to the main cash / bank) or rejects (decision "REJECTED", optional reason) a waiting entry. */
-async function review(kind: Kind, id: string, decision: "APPROVED" | "REJECTED", reason: string | null): Promise<Done> {
-  const ctx = await access("approve");
-  const found = await prisma.$transaction(async (tx) => {
-    const row = await table(tx, kind).findFirst({ where: { id, businessId: ctx.business.id } });
-    if (!row) throw new UserError(`${noun(kind)} এন্ট্রি পাওয়া যায়নি`);
-    assertScope(ctx, row);
-    if (row.status !== "PENDING") throw new UserError("এই লেনদেনটি আগেই অনুমোদন বা বাতিল করা হয়েছে।");
-    await table(tx, kind).update({ where: { id }, data: { status: decision, reviewedById: ctx.user.id, reviewedByName: who(ctx), reviewedAt: new Date(), reviewNote: decision === "REJECTED" ? reason : null } });
-    if (decision === "APPROVED") await postEntry(tx, { businessId: ctx.business.id, userId: ctx.user.id }, kind, postable(row));
-    return row;
-  }, TX_OPTIONS);
-  await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: entity(kind), entityId: id, details: { decision, amount: Number(found.amount), date: found.date.toISOString().slice(0, 10), ...(reason ? { reason } : {}) } });
-  return { message: decision === "APPROVED" ? `${noun(kind)} লেনদেন অনুমোদিত হয়েছে। ${kind === "commission" ? "মূল ক্যাশ/ব্যাংকে টাকা যোগ" : "মূল ক্যাশ/ব্যাংক থেকে টাকা কমানো"} হয়েছে।` : `${noun(kind)} লেনদেন বাতিল করা হয়েছে, মূল ক্যাশে কোনো পরিবর্তন হয়নি।` };
+  await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "DELETE", entity: entity(kind), entityId: id, details: { amount: Number(found.amount), date: found.date.toISOString().slice(0, 10) } });
+  return { message: `${noun(kind)} এন্ট্রি মুছে ফেলা হয়েছে, মূল ক্যাশ/ব্যাংকের হিসাব আগের অবস্থায় ফিরেছে।` };
 }
 
 /** What the entry form needs: the cash ledger entries are settled through, and the bank ledgers to pick from (a restricted member sees only theirs). */
@@ -161,7 +140,7 @@ export async function companyDepotFormOptionsAction(): Promise<{ cash: { id: str
   return { cash, banks };
 }
 
-/** id = null submits a new entry (company_depot:entry); otherwise edits one (manage, or the submitter's own unapproved entry). */
+/** id = null adds a new entry (company_depot:entry); otherwise edits one (company_depot:manage). */
 export async function saveCompanyDepotCommissionAction(id: string | null, fd: FormData): Promise<CompanyDepotResult> {
   return done(await guard(() => save("commission", id, fd)));
 }
@@ -174,14 +153,6 @@ export async function saveCompanyDepotExpenseAction(id: string | null, fd: FormD
 export async function deleteCompanyDepotExpenseAction(id: string): Promise<CompanyDepotResult> {
   return done(await guard(() => remove("expense", id)));
 }
-export async function approveCompanyDepotEntryAction(kind: Kind, id: string): Promise<CompanyDepotResult> {
-  return done(await guard(() => review(kind === "expense" ? "expense" : "commission", id, "APPROVED", null)));
-}
-export async function rejectCompanyDepotEntryAction(kind: Kind, id: string, reason: string): Promise<CompanyDepotResult> {
-  const note = (reason ?? "").trim().slice(0, 500);
-  return done(await guard(() => review(kind === "expense" ? "expense" : "commission", id, "REJECTED", note || null)));
-}
-
 /**
  * Owner / Super Admin: the cash ledger the depot commission work runs on, and the accountants who run it.
  * An assigned accountant gets that cash as a payment account (UserPaymentAccount) — the app then shows them only their
