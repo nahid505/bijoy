@@ -5,6 +5,7 @@ import { round2, round3 } from "@/lib/calc";
 import { dayOrToday, dayRange, formatDate, formatMoney, formatQty, monthStartInput, toBnDigits, toDateInput } from "@/lib/format";
 import { bagUnits, lineBags, millOutputKind, toKg } from "@/server/services/rice-mill";
 import { KG_PER_MON } from "@/lib/paddy";
+import { godownLabel, resolveGodown, type GodownSel } from "./godown";
 import type { ReportDef, ReportRow } from "./types";
 
 export interface RawMaterialRow {
@@ -44,6 +45,10 @@ export interface SalesFinancialRow {
 export interface ProductionYieldSummaryData {
   fromDate: string;
   toDate: string;
+  /** "" = all godowns, "NONE" = unassigned, else the godown id */
+  godownId: string;
+  /** "সব গোডাউন (যৌথ)" / the godown's name / "অনির্ধারিত / সাধারণ" */
+  godown: string;
   yieldBase: number; // 75 or 80
   cards: {
     rawPurchased: {
@@ -106,7 +111,23 @@ export interface ProductionYieldSummaryParams {
   to?: string;
   yield_base?: string;
   yield_standard?: string;
+  /** গোডাউন: empty / ALL = every godown, NONE = entries without one, else a warehouse id */
+  warehouseId?: string;
   scope?: Prisma.VoucherWhereInput;
+}
+
+/** Vouchers of one godown: the lines' own godown, else the voucher's. */
+function voucherGodown(sel: GodownSel): Prisma.VoucherWhereInput {
+  if (sel.kind === "all") return {};
+  if (sel.kind === "none") return { warehouseId: null, items: { none: { warehouseId: { not: null } } } };
+  return { OR: [{ items: { some: { warehouseId: sel.id } } }, { warehouseId: sel.id, items: { none: { warehouseId: { not: null } } } }] };
+}
+
+/** Voucher lines of one godown (a sale can span godowns, so its lines are filtered one by one). */
+function itemGodown(sel: GodownSel): Prisma.VoucherItemWhereInput {
+  if (sel.kind === "all") return {};
+  if (sel.kind === "none") return { warehouseId: null, voucher: { warehouseId: null } };
+  return { OR: [{ warehouseId: sel.id }, { warehouseId: null, voucher: { warehouseId: sel.id } }] };
 }
 
 const CASH_PURCHASE = "নগদ ক্রয়";
@@ -124,6 +145,9 @@ export async function productionYieldSummary(
   }
   const yieldBase = params.yield_base === "80" || params.yield_standard === "80" ? 80 : 75;
   const range = dayRange(fromDate, toDate);
+  const sel = await resolveGodown(businessId, params.warehouseId);
+  const godown = await godownLabel(businessId, sel);
+  const vGodown = voucherGodown(sel);
 
   // 1. Fetch Paddy Purchases and Production Runs
   const [slips, bagOf, productionRuns] = await Promise.all([
@@ -135,6 +159,7 @@ export async function productionYieldSummary(
           type: "PURCHASE",
           date: range,
           ...params.scope,
+          ...vGodown,
         },
       },
       include: {
@@ -170,6 +195,7 @@ export async function productionYieldSummary(
           type: "PRODUCTION",
           date: range,
           ...params.scope,
+          ...vGodown,
         },
       },
       orderBy: [{ voucher: { date: "asc" } }, { voucher: { createdAt: "asc" } }],
@@ -374,6 +400,7 @@ export async function productionYieldSummary(
   // 4. Section C: Sales & Financial Summary
   const salesItems = await prisma.voucherItem.findMany({
     where: {
+      ...itemGodown(sel),
       voucher: {
         businessId,
         book: "GENERAL",
@@ -489,6 +516,8 @@ export async function productionYieldSummary(
   return {
     fromDate,
     toDate,
+    godownId: sel.kind === "all" ? "" : sel.kind === "none" ? "NONE" : sel.id,
+    godown,
     yieldBase,
     cards: {
       rawPurchased: {
@@ -539,6 +568,7 @@ export const PRODUCTION_YIELD_SUMMARY_REPORT: ReportDef = {
       from_date: p.from_date ?? p.from,
       to_date: p.to_date ?? p.to,
       yield_base: p.yield_base ?? p.yield_standard,
+      warehouseId: p.warehouseId,
     });
     const cur = ctx.business.currencySymbol;
     const rows: ReportRow[] = [];
@@ -653,7 +683,7 @@ export const PRODUCTION_YIELD_SUMMARY_REPORT: ReportDef = {
 
     return {
       title: "উৎপাদন ও ফলন সারসংক্ষেপ রিপোর্ট",
-      subtitle: `${formatDate(data.fromDate)} হতে ${formatDate(data.toDate)} (স্ট্যান্ডার্ড: ${toBnDigits(data.yieldBase)} কেজি)`,
+      subtitle: `${formatDate(data.fromDate)} হতে ${formatDate(data.toDate)} (স্ট্যান্ডার্ড: ${toBnDigits(data.yieldBase)} কেজি) · গোডাউন: ${data.godown}`,
       columns: [
         { key: "col1", label: "বিবরণ / পণ্য" },
         { key: "col2", label: "লট / পরিমাণ" },
@@ -664,6 +694,7 @@ export const PRODUCTION_YIELD_SUMMARY_REPORT: ReportDef = {
       ],
       rows,
       summary: [
+        { label: "গোডাউন", value: data.godown },
         { label: "মোট কাঁচামাল ক্রয়", value: `${formatQty(data.cards.rawPurchased.kg)} কেজি (${formatMoney(data.cards.rawPurchased.cost, cur)})` },
         { label: "মোট প্রক্রিয়াজাত", value: `${formatQty(data.cards.rawProcessed.kg)} কেজি` },
         { label: "গড় ফলন", value: data.cards.averageYield.label, tone: "green" },

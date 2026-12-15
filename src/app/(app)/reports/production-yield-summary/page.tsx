@@ -9,6 +9,8 @@ import { getT } from "@/server/i18n";
 import { readParams, type SearchParams } from "@/server/params";
 import { reportOpenFor } from "@/server/reports/registry";
 import { productionYieldSummary } from "@/server/reports/production-yield-summary";
+import { listGodowns } from "@/server/reports/godown";
+import { godownQuery, GodownBanner, GodownSelect } from "../godown-parts";
 
 export const metadata: Metadata = { title: "উৎপাদন ও ফলন সারসংক্ষেপ রিপোর্ট" };
 
@@ -25,10 +27,12 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
     from_date: p.from_date ?? p.from,
     to_date: p.to_date ?? p.to,
     yield_base: p.yield_base ?? p.yield_standard,
+    warehouseId: p.warehouseId,
   });
+  const godowns = await listGodowns(ctx.business.id);
 
   const cur = ctx.business.currencySymbol;
-  const exportHref = `/api/reports/production-yield-summary?from_date=${data.fromDate}&to_date=${data.toDate}&yield_base=${data.yieldBase}`;
+  const exportHref = `/api/reports/production-yield-summary?from_date=${data.fromDate}&to_date=${data.toDate}&yield_base=${data.yieldBase}${godownQuery(data.godownId)}`;
 
   return (
     <>
@@ -65,7 +69,7 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
         {/* Filter Toolbar (Screen Only) */}
         <section className="panel no-print">
           <form
-            key={`${data.fromDate}|${data.toDate}|${data.yieldBase}`}
+            key={`${data.fromDate}|${data.toDate}|${data.yieldBase}|${data.godownId}`}
             method="get"
             action="/reports/production-yield-summary"
             className="flex flex-wrap items-end gap-2.5 p-3"
@@ -101,6 +105,7 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
                 <option value="80">৮০ কেজি (80 KG)</option>
               </select>
             </FilterField>
+            <GodownSelect godowns={godowns} value={data.godownId} />
             <button type="submit" className="btn-primary">
               {t("দেখুন")}
             </button>
@@ -114,12 +119,14 @@ export default async function ProductionYieldSummaryPage({ searchParams }: { sea
           </form>
         </section>
 
+        <GodownBanner label={data.godown} filtered={data.godownId !== ""} />
+
         {/* Print Letterhead */}
         <div className="print-only">
           <PrintHeader
             business={ctx.business}
             title="উৎপাদন ও ফলন সারসংক্ষেপ রিপোর্ট"
-            subtitle={`${formatDate(data.fromDate)} হতে ${formatDate(data.toDate)} · ফলন স্ট্যান্ডার্ড: ${toBnDigits(data.yieldBase)} কেজি`}
+            subtitle={`${formatDate(data.fromDate)} হতে ${formatDate(data.toDate)} · ফলন স্ট্যান্ডার্ড: ${toBnDigits(data.yieldBase)} কেজি · গোডাউন: ${data.godown}`}
           />
         </div>
 
