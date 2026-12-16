@@ -40,12 +40,12 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
   ]);
   const godownOf = (v: (typeof rows)[number]) => [...new Set(v.items.map((i) => i.warehouse?.name).filter(Boolean))].join(", ") || "—";
   const exportRows: (string | number)[][] = [
-    ["নং", "তারিখ", "গোডাউন", "রেসিপি", "কাঁচামাল", "উৎপাদন (ফলন)", "মোট ব্যয়"],
+    ["নং", "তারিখ", "গোডাউন", "রেসিপি", "রেফারেন্স", "কাঁচামাল", "উৎপাদন (ফলন)", "মোট ব্যয়"],
     ...all.rows.map((v) => {
       const ins = v.items.filter((i) => i.direction === -1);
       const outs = v.items.filter((i) => i.direction === 1);
       const text = (list: typeof ins) => list.map((i) => `${i.product.name}: ${formatQty(num(i.baseQuantity))} ${i.product.unit.name}`).join("; ");
-      return [v.voucherNo, formatDate(v.date), godownOf(v), v.productionRun?.recipe?.name ?? "—", text(ins), text(outs), num(v.amount)];
+      return [v.voucherNo, formatDate(v.date), godownOf(v), v.productionRun?.recipe?.name ?? "—", v.reference?.trim() || "-", text(ins), text(outs), num(v.amount)];
     }),
   ];
   const rangeLabel = `${formatDate(day(p.from) ?? from)} – ${formatDate(day(p.to) ?? to)}`;
@@ -61,8 +61,14 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
           <>
             <Link prefetch={false} href="/production/new" className="btn-primary">+ নতুন উৎপাদন</Link>
             <Link prefetch={false} href="/production/recipes" className="btn-secondary">রেসিপি (BOM)</Link>
+            <Link prefetch={false} href="/reports/batch-average-summary" className="btn-secondary">সমন্বিত ব্যাচ রিপোর্ট</Link>
           </>
-        ) : <Link prefetch={false} href="/production/recipes" className="btn-secondary">রেসিপি (BOM)</Link>}
+        ) : (
+          <>
+            <Link prefetch={false} href="/production/recipes" className="btn-secondary">রেসিপি (BOM)</Link>
+            <Link prefetch={false} href="/reports/batch-average-summary" className="btn-secondary">সমন্বিত ব্যাচ রিপোর্ট</Link>
+          </>
+        )}
       />
 
       {recipes.length === 0 && (
@@ -118,7 +124,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
         {rows.length === 0 ? <EmptyState message="এখনও কোনো উৎপাদন এন্ট্রি নেই" /> : (
           <TableWrap>
             <table className="table">
-              <thead><tr><th>নং / তারিখ</th><th>গোডাউন</th><th>রেসিপি</th><th>কাঁচামাল</th><th>উৎপাদন (ফলন)</th><th className="text-right">মোট ব্যয়</th></tr></thead>
+              <thead><tr><th>নং / তারিখ</th><th>গোডাউন</th><th>রেসিপি</th><th>রেফারেন্স</th><th>কাঁচামাল</th><th>উৎপাদন (ফলন)</th><th className="text-right">মোট ব্যয়</th></tr></thead>
               <tbody>
                 {rows.map((v) => {
                   const ins = v.items.filter((i) => i.direction === -1);
@@ -129,6 +135,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
                       <td><Link prefetch={false} href={`/production/${v.id}`} className="font-semibold text-brand-700 hover:underline">{v.voucherNo}</Link><span className="block text-xs text-slate-500">{formatDate(v.date)}</span></td>
                       <td className="text-sm font-semibold">{godownOf(v)}</td>
                       <td className="text-sm">{v.productionRun?.recipe?.name ?? "—"}</td>
+                      <td className="text-sm font-semibold break-words">{v.reference?.trim() || "-"}</td>
                       <td className="text-sm">{ins.map((i) => <span key={i.id} className="block">{i.product.name}: {formatQty(num(i.baseQuantity))} {i.product.unit.name}</span>)}</td>
                       <td className="text-sm">{outs.map((i) => <span key={i.id} className="block">{i.product.name}: {formatQty(num(i.baseQuantity))} {i.product.unit.name} <span className="text-xs text-slate-500">({toBnDigits(yieldPercent(num(i.baseQuantity), main))}%)</span></span>)}</td>
                       <td className="num">{formatMoney(num(v.amount), cur)}</td>

@@ -22,9 +22,12 @@ function download(blob: Blob, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ProductionExport({ title, business, address, rangeLabel, godown, rows, fileName }: {
-  title: string; business: string; address: string; rangeLabel: string; godown: string; rows: Cell[][]; fileName: string;
+export function ProductionExport({ title, business, address, rangeLabel, godown, rows = [], sheets, fileName }: {
+  title: string; business: string; address: string; rangeLabel: string; godown: string; rows?: Cell[][];
+  /** several tables: one Excel sheet each, one after the other in the CSV (replaces `rows`) */
+  sheets?: { name: string; rows: Cell[][] }[]; fileName: string;
 }) {
+  const tables = sheets ?? [{ name: "উৎপাদন", rows }];
   const [busy, setBusy] = useState<"xlsx" | "csv" | null>(null);
   const range = `${rangeLabel} · গোডাউন: ${godown}`;
   const btn = "inline-flex items-center gap-1.5 rounded-lg border border-rule bg-white px-3 py-2 text-base font-semibold text-ink-900 shadow-2xs hover:bg-ink-50 disabled:opacity-60";
@@ -35,7 +38,7 @@ export function ProductionExport({ title, business, address, rangeLabel, godown,
       const res = await fetch("/api/production/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, millName: business, millAddress: address, rangeLabel: range, sheets: [{ name: "উৎপাদন", rows }] }),
+        body: JSON.stringify({ title, millName: business, millAddress: address, rangeLabel: range, sheets: tables }),
       });
       if (!res.ok) throw new Error(String(res.status));
       download(await res.blob(), `${fileName}.xlsx`);
@@ -49,7 +52,7 @@ export function ProductionExport({ title, business, address, rangeLabel, godown,
   function csv() {
     setBusy("csv");
     try {
-      const lines = [csvEscape(business), csvEscape(title), csvEscape(`সময়কাল: ${range}`), "", ...rows.map((r) => r.map(csvEscape).join(","))];
+      const lines = [csvEscape(business), csvEscape(title), csvEscape(`সময়কাল: ${range}`), ...tables.flatMap((s) => ["", ...(sheets ? [csvEscape(s.name)] : []), ...s.rows.map((r) => r.map(csvEscape).join(","))])];
       download(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }), `${fileName}.csv`);
     } finally {
       setBusy(null);
