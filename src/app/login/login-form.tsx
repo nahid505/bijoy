@@ -24,8 +24,8 @@ function Fields({ next, resetAvailable }: { next: string; resetAvailable: boolea
   return (
     <>
       <input type="hidden" name="next" value={next} />
-      <Field label="মোবাইল নম্বর বা ইমেইল" name="email">
-        <input id="email" name="email" type="text" inputMode="email" autoComplete="username" required className="input" placeholder="01XXXXXXXXX বা you@example.com" />
+      <Field label="Gmail বা মোবাইল নম্বর" name="email">
+        <input id="email" name="email" type="text" inputMode="email" autoComplete="username" required className="input" placeholder="you@gmail.com বা 01XXXXXXXXX" />
       </Field>
       <Field label="পাসওয়ার্ড" name="password">
         <input id="password" name="password" type="password" autoComplete="current-password" required className="input" />

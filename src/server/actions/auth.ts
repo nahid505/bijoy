@@ -2,10 +2,11 @@
 
 import bcrypt from "bcryptjs";
 import { randomInt } from "node:crypto";
+import { emailOtpAvailable, emailOtpRequired, isGmail, issueEmailOtp, verifyEmailOtp } from "../services/email-otp";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { changePasswordSchema, loginSchema, mobileSchema, profileSchema, registrationSchema, resetPasswordSchema } from "@/lib/validation";
+import { changePasswordSchema, loginSchema, mobileSchema, profileSchema, registrationSchema, resetCodeSchema } from "@/lib/validation";
 import { clearSessionCookie, getClientIp, getCurrentUser, setBusinessCookie, setSessionCookie } from "../auth";
 import { flash } from "../flash";
 import { registerAccount } from "../services/registration";
@@ -21,7 +22,6 @@ import { enqueueSms, kickSmsQueue } from "../sms/queue";
 import { renderTemplate, SMS_EVENT } from "@/lib/sms-text";
 import { looksLikeEmail, normalizeBdMobile } from "@/lib/mobile";
 import { sendSms } from "@/lib/sms";
-import { sendOtpEmail } from "@/lib/mail";
 
 // Always run one bcrypt compare so response time does not reveal whether an email exists.
 let dummyHash: string | null = null;
@@ -125,10 +125,21 @@ export async function registerAction(_prev: ActionState, fd: FormData): Promise<
     // hidden field that humans never fill in: bots get a generic refusal and nothing is created
     if (String(fd.get("website") ?? "").trim() !== "") throw new UserError("অনুরোধটি গ্রহণ করা যায়নি");
     const input = registrationSchema.parse(formToObject(fd));
+    // the Gmail is the base of the account: it is verified by a mailed code before anything is created
+    const emailRequired = emailOtpRequired();
+    if (emailRequired) {
+      await assertNewGmail(input.email);
+      if (await prisma.user.findUnique({ where: { mobile: input.mobile }, select: { id: true } })) {
+        throw new UserError("এই মোবাইল নম্বর দিয়ে আগেই অ্যাকাউন্ট খোলা হয়েছে — লগইন করুন", { mobile: ["এই মোবাইল নম্বর দিয়ে আগেই অ্যাকাউন্ট খোলা হয়েছে"] });
+      }
+    }
     if (registrationOtpRequired() && !(await verifyOtp(prisma, "REGISTRATION", input.mobile, String(fd.get("otp") ?? "")))) {
       throw new UserError("মোবাইলে পাঠানো কোডটি সঠিক নয় বা মেয়াদ শেষ", { otp: ["মোবাইলে পাঠানো কোডটি সঠিক নয় বা মেয়াদ শেষ"] });
     }
-    const created = await registerAccount(prisma, input, { clientIp: await getClientIp() });
+    if (emailRequired && !(await verifyEmailOtp(prisma, "REGISTRATION", input.email!, String(fd.get("emailOtp") ?? "")))) {
+      throw new UserError(BAD_EMAIL_CODE, { emailOtp: [BAD_EMAIL_CODE] });
+    }
+    const created = await registerAccount(prisma, input, { clientIp: await getClientIp(), emailVerified: emailRequired });
     await setSessionCookie(created.user.id);
     await setBusinessCookie(created.business.id);
     await audit({ businessId: created.business.id, userId: created.user.id, action: "LOGIN", entity: "Auth", entityId: created.user.id, details: { via: "registration" } });
@@ -155,10 +166,83 @@ export async function requestRegistrationOtpAction(_prev: ActionState, fd: FormD
   return result.ok ? { ok: true, message: "আপনার মোবাইলে ৬ অঙ্কের কোড পাঠানো হয়েছে (৫ মিনিট বৈধ)" } : toLoginResult(result);
 }
 
-const RESET_SENT = "এই নম্বর বা ইমেইলে কোনো অ্যাকাউন্ট থাকলে ৬ অঙ্কের ওটিপি কোড পাঠানো হয়েছে (৫ মিনিট বৈধ)।";
+const BAD_EMAIL_CODE = "Gmail-এ পাঠানো কোডটি সঠিক নয় বা মেয়াদ শেষ";
+
+/** A Gmail address that no account uses yet. */
+async function assertNewGmail(email: string | null | undefined, ownId?: string) {
+  if (!email || !isGmail(email)) throw new UserError("একটি Gmail ঠিকানা দিন (…@gmail.com)", { email: ["একটি Gmail ঠিকানা দিন (…@gmail.com)"] });
+  const other = await prisma.user.findFirst({ where: { email: ciEquals(email.trim().toLowerCase()) }, select: { id: true } });
+  if (other && other.id !== ownId) throw new UserError("এই Gmail দিয়ে আগেই অ্যাকাউন্ট খোলা হয়েছে", { email: ["এই Gmail দিয়ে আগেই অ্যাকাউন্ট খোলা হয়েছে"] });
+}
+
+const codeSent = (preview: string | null): ActionState => ({ ok: true, message: "Gmail-এ ৬ অঙ্কের কোড পাঠানো হয়েছে (১০ মিনিট বৈধ)", data: preview ? { preview } : undefined });
+
+export async function requestRegistrationEmailOtpAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let preview: string | null = null;
+  const result = await guard(async () => {
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    await assertNewGmail(email);
+    preview = (await issueEmailOtp(prisma, "REGISTRATION", email, { clientIp: await getClientIp() })).preview;
+  });
+  return result.ok ? codeSent(preview) : toLoginResult(result);
+}
+
+/** Counts password guesses of a signed-in user (change password / change Gmail) and checks the password. */
+async function assertCurrentPassword(userId: string, password: string) {
+  if (await reserveAttempt(prisma, `pwcheck:${userId}`, { max: 10, windowMs: 15 * 60_000, lockMs: 15 * 60_000 }, new Date())) {
+    throw new UserError("অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।");
+  }
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!(await bcrypt.compare(password, user.passwordHash))) throw new UserError("বর্তমান পাসওয়ার্ড সঠিক নয়", { currentPassword: ["বর্তমান পাসওয়ার্ড সঠিক নয়"] });
+  return user;
+}
+
+export async function requestPasswordChangeOtpAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let preview: string | null = null;
+  const result = await guard(async () => {
+    const current = await getCurrentUser();
+    if (!current) throw new UserError("আবার লগইন করুন");
+    const user = await assertCurrentPassword(current.id, String(fd.get("currentPassword") ?? ""));
+    if (!user.email) throw new UserError("আগে প্রোফাইলে আপনার Gmail যুক্ত করুন");
+    preview = (await issueEmailOtp(prisma, "PASSWORD_CHANGE", user.email, { clientIp: await getClientIp(), userName: user.name })).preview;
+  });
+  return result.ok ? codeSent(preview) : toLoginResult(result);
+}
+
+export async function requestEmailVerifyOtpAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let preview: string | null = null;
+  const result = await guard(async () => {
+    const current = await getCurrentUser();
+    if (!current) throw new UserError("আবার লগইন করুন");
+    const user = await assertCurrentPassword(current.id, String(fd.get("currentPassword") ?? ""));
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    await assertNewGmail(email, user.id);
+    preview = (await issueEmailOtp(prisma, "EMAIL_VERIFY", email, { clientIp: await getClientIp(), userName: user.name })).preview;
+  });
+  return result.ok ? codeSent(preview) : toLoginResult(result);
+}
+
+/** Adds or changes the account's Gmail, after the current password and the code mailed to the new address. */
+export async function saveVerifiedEmailAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const result = await guard(async () => {
+    const current = await getCurrentUser();
+    if (!current) throw new UserError("আবার লগইন করুন");
+    const user = await assertCurrentPassword(current.id, String(fd.get("currentPassword") ?? ""));
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    await assertNewGmail(email, user.id);
+    if (!(await verifyEmailOtp(prisma, "EMAIL_VERIFY", email, String(fd.get("otp2") ?? "")))) throw new UserError(BAD_EMAIL_CODE, { otp: [BAD_EMAIL_CODE] });
+    await prisma.user.update({ where: { id: user.id }, data: { email, emailVerifiedAt: new Date() } });
+    await audit({ userId: user.id, action: "UPDATE", entity: "User", entityId: user.id, details: { field: "email", from: user.email, to: email } });
+  });
+  revalidatePath("/account");
+  return result.ok ? { ok: true, message: "Gmail যাচাই হয়ে অ্যাকাউন্টে যুক্ত হয়েছে" } : toLoginResult(result);
+}
+
+const RESET_SENT = "এই নম্বর বা ইমেইলে কোনো অ্যাকাউন্ট থাকলে ৬ অঙ্কের ওটিপি কোড পাঠানো হয়েছে।";
 
 /** Step 1 of password reset. Accepts 11-digit BD mobile or email. */
 export async function requestPasswordResetAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  let preview: string | null = null;
   const result = await guard(async () => {
     const raw = String(fd.get("identifier") ?? fd.get("mobile") ?? fd.get("email") ?? "").trim();
     if (!raw) {
@@ -187,41 +271,24 @@ export async function requestPasswordResetAction(_prev: ActionState, fd: FormDat
     });
 
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 5 * 60_000); // 5 minutes
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-
-    if (user?.isActive) {
-      // Save OTP directly on User
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { otpCode: code, otpExpires: expiresAt },
-      });
-
-      if (isEmail && user.email) {
+    if (isEmail) {
+      // same limits and answer whether or not the account exists (deliver: false for unknown addresses)
+      const deliver = !!user?.isActive;
+      preview = (await issueEmailOtp(prisma, "PASSWORD_RESET", email!, { clientIp: await getClientIp(), userName: user?.name, deliver }, now)).preview;
+    } else if (user?.isActive) {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      await prisma.user.update({ where: { id: user.id }, data: { otpCode: code, otpExpires: new Date(now.getTime() + 5 * 60_000) } });
+      if (user.mobile) {
         try {
-          await sendOtpEmail({ to: user.email, otp: code, userName: user.name });
-        } catch (e) {
-          console.error("[mail] password reset email not sent:", e instanceof Error ? e.message : e);
-        }
-      } else if (user.mobile) {
-        try {
-          await sendSms({
-            to: user.mobile,
-            message: `বিজয় লেনদেন: পাসওয়ার্ড রিসেট কোড ${code}। ৫ মিনিট মেয়াদ।`,
-          });
-          if (otpAvailable()) {
-            await issueOtp(prisma, "PASSWORD_RESET", user.mobile, { clientIp: await getClientIp(), userId: user.id }, now);
-          }
+          await sendSms({ to: user.mobile, message: `বিজয় লেনদেন: পাসওয়ার্ড রিসেট কোড ${code}। ৫ মিনিট মেয়াদ।` });
+          if (otpAvailable()) await issueOtp(prisma, "PASSWORD_RESET", user.mobile, { clientIp: await getClientIp(), userId: user.id }, now);
         } catch (e) {
           if (e instanceof UserError && /অনেকবার|অপেক্ষা/.test(e.message ?? "")) throw e;
           console.error("[sms] password reset code not sent:", e instanceof Error ? e.message : e);
         }
       }
-    } else {
-      const rateKey = isEmail ? `otp:PASSWORD_RESET:${email}` : `otp:PASSWORD_RESET:${mobile}`;
-      if (await reserveAttempt(prisma, rateKey, { max: 3, windowMs: 15 * 60_000, lockMs: 15 * 60_000 }, now)) {
-        throw new UserError("অনেকবার কোড চাওয়া হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।");
-      }
+    } else if (await reserveAttempt(prisma, `otp:PASSWORD_RESET:${mobile}`, { max: 3, windowMs: 15 * 60_000, lockMs: 15 * 60_000 }, now)) {
+      throw new UserError("অনেকবার কোড চাওয়া হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।");
     }
 
     return isEmail ? email! : mobile!;
@@ -229,7 +296,7 @@ export async function requestPasswordResetAction(_prev: ActionState, fd: FormDat
 
   const value = result.ok ? result.data : "";
   return result.ok
-    ? { ok: true, message: RESET_SENT, data: { step: "code", mobile: value, identifier: value } }
+    ? { ok: true, message: RESET_SENT, data: { step: "code", mobile: value, identifier: value, preview: preview ?? "" } }
     : toLoginResult(result);
 }
 
@@ -245,8 +312,7 @@ export async function resetPasswordAction(_prev: ActionState, fd: FormData): Pro
       throw new UserError("মোবাইল নম্বর বা ইমেইল দিন", { identifier: ["মোবাইল নম্বর বা ইমেইল দিন"] });
     }
 
-    const validated = resetPasswordSchema.safeParse({
-      mobile: rawIdentifier,
+    const validated = resetCodeSchema.safeParse({
       otp: rawOtp,
       newPassword,
       confirmPassword,
@@ -275,13 +341,17 @@ export async function resetPasswordAction(_prev: ActionState, fd: FormData): Pro
     const otpClean = rawOtp.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).trim();
     let otpValid = false;
 
-    // 1. Check against User.otpCode
-    if (user.otpCode && user.otpExpires && user.otpExpires > now && user.otpCode === otpClean) {
-      otpValid = true;
-    }
-    // 2. Check against SmsOtp table
-    if (!otpValid && user.mobile) {
-      otpValid = await verifyOtp(prisma, "PASSWORD_RESET", user.mobile, otpClean, now);
+    if (isEmail) {
+      // a Gmail / e-mail account is reset only with the code mailed to it
+      otpValid = await verifyEmailOtp(prisma, "PASSWORD_RESET", email!, otpClean, now);
+    } else {
+      if (await reserveAttempt(prisma, `reset:verify:${user.id}`, { max: 6, windowMs: 15 * 60_000, lockMs: 15 * 60_000 }, now)) {
+        throw new UserError("অনেকবার ভুল কোড দেওয়া হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।");
+      }
+      // 1. Check against User.otpCode
+      if (user.otpCode && user.otpExpires && user.otpExpires > now && user.otpCode === otpClean) otpValid = true;
+      // 2. Check against SmsOtp table
+      if (!otpValid && user.mobile) otpValid = await verifyOtp(prisma, "PASSWORD_RESET", user.mobile, otpClean, now);
     }
 
     if (!otpValid) {
@@ -294,6 +364,7 @@ export async function resetPasswordAction(_prev: ActionState, fd: FormData): Pro
         passwordHash: await bcrypt.hash(newPassword, 12),
         otpCode: null,
         otpExpires: null,
+        ...(isEmail ? { emailVerifiedAt: user.emailVerifiedAt ?? now } : {}),
       },
     });
 
@@ -356,8 +427,10 @@ export async function changePasswordAction(_prev: ActionState, fd: FormData): Pr
     const current = await getCurrentUser();
     if (!current) throw new UserError("আবার লগইন করুন");
     const input = parseForm(changePasswordSchema, fd);
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: current.id } });
-    if (!(await bcrypt.compare(input.currentPassword, user.passwordHash))) throw new UserError("বর্তমান পাসওয়ার্ড সঠিক নয়");
+    const user = await assertCurrentPassword(current.id, input.currentPassword);
+    if (user.email && emailOtpAvailable() && !(await verifyEmailOtp(prisma, "PASSWORD_CHANGE", user.email, String(fd.get("otp") ?? "")))) {
+      throw new UserError(BAD_EMAIL_CODE, { otp: [BAD_EMAIL_CODE] });
+    }
     await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(input.newPassword, 12) } });
     // every existing session (other devices, stolen cookies) ends now; this device gets a new one
     const revoked = await revokeAllSessions(prisma, user.id);

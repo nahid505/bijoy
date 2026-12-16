@@ -129,6 +129,17 @@ export const resetPasswordSchema = z
     if (typeof v.newPassword === "string" && v.newPassword !== v.confirmPassword) ctx.addIssue({ code: "custom", path: ["confirmPassword"], message: "পাসওয়ার্ড দুটি মিলছে না" });
   });
 
+/** Code + new password (the identifier is checked by the caller: a Gmail / e-mail or a mobile). */
+export const resetCodeSchema = z
+  .object({
+    otp: z.string().trim().regex(OTP_CODE, "৬ অঙ্কের কোড দিন"),
+    newPassword: passwordSchema,
+    confirmPassword: z.string().min(1, "পাসওয়ার্ড নিশ্চিত করুন"),
+  })
+  .superRefine((v, ctx) => {
+    if (v.newPassword !== v.confirmPassword) ctx.addIssue({ code: "custom", path: ["confirmPassword"], message: "পাসওয়ার্ড দুটি মিলছে না" });
+  });
+
 export const changePasswordSchema = z
   .object({ currentPassword: z.string().min(1, "বর্তমান পাসওয়ার্ড দিন"), newPassword: passwordSchema, confirmPassword: z.string() })
   .refine((v) => v.newPassword === v.confirmPassword, { path: ["confirmPassword"], message: "পাসওয়ার্ড মিলছে না" });

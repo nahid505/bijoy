@@ -1,7 +1,8 @@
 "use client";
 
 import { ActionForm, Field, SubmitButton } from "@/components/forms";
-import { changePasswordAction, updateProfileAction, updateSecurityPrefsAction } from "@/server/actions/auth";
+import { EmailCodeField } from "@/components/email-code";
+import { changePasswordAction, requestEmailVerifyOtpAction, requestPasswordChangeOtpAction, saveVerifiedEmailAction, updateProfileAction, updateSecurityPrefsAction } from "@/server/actions/auth";
 
 export function ProfileForm({ name, mobile }: { name: string; mobile?: string | null }) {
   return (
@@ -17,7 +18,7 @@ export function ProfileForm({ name, mobile }: { name: string; mobile?: string | 
   );
 }
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ codeRequired }: { codeRequired: boolean }) {
   return (
     <ActionForm action={changePasswordAction} className="space-y-3">
       <Field label="বর্তমান পাসওয়ার্ড" name="currentPassword">
@@ -29,7 +30,30 @@ export function ChangePasswordForm() {
       <Field label="নতুন পাসওয়ার্ড নিশ্চিত করুন" name="confirmPassword">
         <input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" className="input" />
       </Field>
+      {codeRequired && <EmailCodeField name="otp" fields={["currentPassword"]} send={requestPasswordChangeOtpAction} />}
       <SubmitButton>পাসওয়ার্ড পরিবর্তন করুন</SubmitButton>
+    </ActionForm>
+  );
+}
+
+const sendGmailCode: typeof requestEmailVerifyOtpAction = (prev, fd) => {
+  fd.set("currentPassword", String(fd.get("gmailPassword") ?? ""));
+  fd.set("email", String(fd.get("gmailAddress") ?? ""));
+  return requestEmailVerifyOtpAction(prev, fd);
+};
+
+export function GmailForm({ email, available }: { email: string | null; available: boolean }) {
+  if (!available) return <p className="text-sm text-slate-500">সার্ভারে ইমেইল পাঠানো কনফিগার করা নেই — এখন Gmail যাচাই করা যাবে না।</p>;
+  return (
+    <ActionForm action={saveVerifiedEmailAction} className="space-y-3">
+      <Field label={email ? "নতুন Gmail ঠিকানা" : "Gmail ঠিকানা"} name="email">
+        <input id="gmailAddress" name="email" type="email" autoComplete="email" className="input text-base" placeholder="you@gmail.com" defaultValue={email ?? ""} />
+      </Field>
+      <Field label="বর্তমান পাসওয়ার্ড" name="currentPassword">
+        <input id="gmailPassword" name="currentPassword" type="password" autoComplete="current-password" className="input" />
+      </Field>
+      <EmailCodeField name="otp2" fields={["gmailAddress", "gmailPassword"]} send={sendGmailCode} />
+      <SubmitButton>Gmail যাচাই করে সংরক্ষণ</SubmitButton>
     </ActionForm>
   );
 }
