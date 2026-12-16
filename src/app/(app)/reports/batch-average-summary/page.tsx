@@ -49,6 +49,8 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
   const per = (amount: number, qty: number) => (qty > 0 ? round2(amount / qty) : 0);
   const yieldOf = (q: number, base: number) => (s.inKg > 0 ? round2((q / s.inKg) * base) : 0);
   const isProfit = s.profit >= 0;
+  const pieces = (n: number) => `${toBnDigits(Number.isInteger(n) ? String(n) : n.toFixed(2))} পিস`;
+  const hasPackaging = s.packaging.length > 0;
 
   // ── files: the same figures as on screen, as plain numbers ──
   const sheets = [
@@ -65,6 +67,8 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
         ["উৎপাদিত পণ্য (বস্তা)", s.outBags],
         ["অপচয় / প্রসেস লস (কেজি)", s.lossKg],
         ["গড় প্রসেস লস (%)", s.lossPct],
+        ["ব্যবহৃত প্যাকিং বস্তা (পিস)", s.packagingQty],
+        ["প্যাকিং বস্তার খরচ", s.packagingCost],
       ],
     },
     {
@@ -72,7 +76,15 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
       rows: [
         ["কাঁচামাল", "মোট পরিমাণ (কেজি)", "বস্তা", "গড় দর / মণ", "গড় দর / বস্তা", "মোট ক্রয়মূল্য"],
         ...s.inputs.map((r) => [r.name, r.kg, r.bags, per(r.cost * KG_PER_MON, r.kg), per(r.baggedCost, r.bags), r.cost]),
-        ["সর্বমোট", s.inKg, s.inBags, per(s.rawCost * KG_PER_MON, s.inKg), per(s.inputs.reduce((a, r) => a + r.baggedCost, 0), s.inBags), s.rawCost],
+        ["মোট কাঁচা ধান / কাঁচামাল", s.inKg, s.inBags, per(s.rawCost * KG_PER_MON, s.inKg), per(s.inputs.reduce((a, r) => a + r.baggedCost, 0), s.inBags), s.rawCost],
+        ...(hasPackaging
+          ? [
+              ["প্যাকিং বস্তা", "", "পিস", "", "দর / পিস", "ক্রয়মূল্য"],
+              ...s.packaging.map((r) => [r.name, "", r.qty, "", per(r.cost, r.qty), r.cost]),
+              ["মোট প্যাকিং বস্তা", "", s.packagingQty, "", per(s.packagingCost, s.packagingQty), s.packagingCost],
+              ["সর্বমোট ক্রয়মূল্য (কাঁচামাল + বস্তা)", "", "", "", "", s.totalCost],
+            ]
+          : []),
       ],
     },
     {
@@ -89,7 +101,8 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
       rows: [
         ["বিবরণ", "টাকা"],
         ["মোট উৎপাদিত পণ্যের সম্ভাব্য মূল্য", s.revenue],
-        ["(-) ব্যবহৃত কাঁচামালের মোট ক্রয়মূল্য", s.rawCost],
+        ["(-) ব্যবহৃত কাঁচামালের ক্রয়মূল্য", s.rawCost],
+        ["(-) ব্যবহৃত প্যাকিং বস্তার খরচ", s.packagingCost],
         ["(=) প্রকৃত সম্ভাব্য নিট লাভ / ক্ষতি", s.profit],
         ["গড় মার্জিন (%)", s.marginPct],
         ["প্রতি ব্যাচ গড় লাভ / ক্ষতি", s.perBatchProfit],
@@ -139,11 +152,12 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
             <p className="mt-1 break-words font-mono text-sm text-slate-700 print:text-[9px]">{s.voucherNos.join(", ")}</p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 print:gap-2">
+          <div className={`grid gap-3 sm:grid-cols-2 print:gap-2 ${hasPackaging ? "lg:grid-cols-5 print:grid-cols-5" : "lg:grid-cols-4 print:grid-cols-4"}`}>
             <Card label="নির্বাচিত ব্যাচ" value={`${toBnDigits(s.count)} টি`} hint={rangeLabel} />
             <Card label="ব্যবহৃত কাঁচা ধান / কাঁচামাল" value={kg(s.inKg)} hint={`${mon(s.inKg)}${s.inBags > 0 ? ` · ${bags(s.inBags)}` : ""}`} />
             <Card label="মোট উৎপাদিত পণ্য" value={kg(s.outKg)} hint={bags(s.outBags)} />
             <Card label="গড় অপচয় / প্রসেস লস" value={`${formatNumber(s.lossPct)}%`} hint={kg(s.lossKg)} />
+            {hasPackaging && <Card label="ব্যবহৃত প্যাকিং বস্তা" value={pieces(s.packagingQty)} hint={money(s.packagingCost)} />}
           </div>
 
           {s.nonWeightLines > 0 && <p className="text-sm font-semibold text-amber-700">{toBnDigits(s.nonWeightLines)} টি লাইনের একক ওজন নয়; পরিমাণ কেজি ধরে যোগ হয়েছে, তাই ফলন ও লস মিলিয়ে দেখুন।</p>}
@@ -178,7 +192,7 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
                 </tbody>
                 <tfoot className="bg-slate-50 font-bold">
                   <tr>
-                    <td className={cell}>ব্যবহৃত মোট কাঁচামাল</td>
+                    <td className={cell}>ব্যবহৃত মোট কাঁচা ধান / কাঁচামাল</td>
                     <td className={num_}>{kg(s.inKg)}</td>
                     <td className={num_}>{bags(s.inBags)}</td>
                     <td className={num_}>{money(per(s.rawCost * KG_PER_MON, s.inKg))} / মণ</td>
@@ -188,6 +202,46 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
               </table>
             </div>
           </section>
+
+          {hasPackaging && (
+            <section id="batch-average-packaging">
+              <h2 className="mb-2 text-base font-bold text-ink-900">প্যাকিং বস্তা (পিস হিসাবে — ধানের ওজন, ফলন ও লসের বাইরে)</h2>
+              <div className="overflow-x-auto print:overflow-visible">
+                <table className="compact-print-table w-full border-collapse text-base">
+                  <thead className="bg-slate-50 text-sm">
+                    <tr>
+                      <th className={`${cell} text-left`}>বস্তার নাম</th>
+                      <th className={`${cell} text-right`}>পরিমাণ (পিস)</th>
+                      <th className={`${cell} text-right`}>গড় দর / পিস</th>
+                      <th className={`${cell} text-right`}>মোট খরচ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.packaging.map((r) => (
+                      <tr key={r.productId}>
+                        <td className={`${cell} font-semibold`}>{r.name}</td>
+                        <td className={num_}>{pieces(r.qty)}</td>
+                        <td className={num_}>{money(per(r.cost, r.qty))}</td>
+                        <td className={`${num_} font-semibold`}>{money(r.cost)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-50 font-bold">
+                    <tr>
+                      <td className={cell}>মোট প্যাকিং বস্তা</td>
+                      <td className={num_}>{pieces(s.packagingQty)}</td>
+                      <td className={num_}>—</td>
+                      <td className={num_}>{money(s.packagingCost)}</td>
+                    </tr>
+                    <tr>
+                      <td className={cell} colSpan={3}>সর্বমোট ক্রয়মূল্য (কাঁচামাল + প্যাকিং বস্তা)</td>
+                      <td className={num_}>{money(s.totalCost)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </section>
+          )}
 
           {/* ── 2. products and average yield */}
           <section id="batch-average-outputs">
@@ -252,7 +306,7 @@ export default async function BatchAveragePage({ searchParams }: { searchParams:
             <h2 className="mb-2 text-base font-bold text-ink-900">৩. নিট লাভ-ক্ষতি সারসংক্ষেপ</h2>
             <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3 print:gap-2">
               <Card label="মোট উৎপাদিত পণ্যের সম্ভাব্য মূল্য" value={money(s.revenue)} hint="সর্বশেষ ৩ চালানের গড় দরে" />
-              <Card label="(-) ব্যবহৃত কাঁচামালের মোট ক্রয়মূল্য" value={money(s.rawCost)} hint="FIFO লটের প্রকৃত খরচ" />
+              <Card label="(-) ব্যবহৃত কাঁচামালের মোট ক্রয়মূল্য" value={money(s.totalCost)} hint={hasPackaging ? `কাঁচামাল ${money(s.rawCost)} + বস্তা ${money(s.packagingCost)}` : "FIFO লটের প্রকৃত খরচ"} />
               <div className={`rounded-lg border-2 p-3 ${isProfit ? "border-emerald-500 bg-emerald-50" : "border-rose-500 bg-rose-50"}`}>
                 <p className="text-sm font-bold text-slate-700">(=) প্রকৃত সম্ভাব্য নিট {isProfit ? "লাভ" : "ক্ষতি"}</p>
                 <p className={`text-2xl font-black tabular-nums print:text-lg ${isProfit ? "text-emerald-700" : "text-rose-700"}`}>{money(s.profit)}</p>

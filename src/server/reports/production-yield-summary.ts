@@ -5,6 +5,7 @@ import { round2, round3 } from "@/lib/calc";
 import { dayOrToday, dayRange, formatDate, formatMoney, formatQty, monthStartInput, toBnDigits, toDateInput } from "@/lib/format";
 import { bagUnits, lineBags, millOutputKind, toKg, type MillOutputKind } from "@/server/services/rice-mill";
 import { KG_PER_MON } from "@/lib/paddy";
+import { isPackagingInput, packagingProductIds } from "@/server/services/packaging-lines";
 import { godownLabel, resolveGodown, type GodownSel } from "./godown";
 import type { ReportDef, ReportRow } from "./types";
 
@@ -168,7 +169,7 @@ export async function productionYieldSummary(
   const vGodown = voucherGodown(sel);
 
   // 1. Fetch Paddy Purchases and Production Runs
-  const [slips, bagOf, productionRuns] = await Promise.all([
+  const [slips, bagOf, productionRuns, bagProducts] = await Promise.all([
     prisma.paddyPurchase.findMany({
       where: {
         businessId,
@@ -235,6 +236,7 @@ export async function productionYieldSummary(
         },
       },
     }),
+    packagingProductIds(businessId),
   ]);
 
   // Total raw material purchased
@@ -295,6 +297,8 @@ export async function productionYieldSummary(
       const base = num(item.baseQuantity);
       const kg = toKg(base, item.product.unit.name);
       if (item.direction < 0) {
+        // empty packing bags are pieces, not paddy: they never count as milled weight (or as process loss)
+        if (isPackagingInput(bagProducts, { productId: item.productId, unit: item.product.unit.name, name: item.product.name })) continue;
         runInputKg = round3(runInputKg + kg);
       } else if (item.direction > 0) {
         const c = classifyOutput(item.product.name);

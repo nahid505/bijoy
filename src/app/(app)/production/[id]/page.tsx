@@ -13,6 +13,7 @@ import { getT } from "@/server/i18n";
 import { loadProduction } from "@/server/services/production";
 import { bagUnits, lineBags, millOutputKind, millingProfitAnalysis, toKg, type MillOutputKind } from "@/server/services/rice-mill";
 import { RICE_MILL_ACCESS } from "@/lib/rice-mill";
+import { isPackagingInput, packagingProductIds } from "@/server/services/packaging-lines";
 
 export const metadata: Metadata = { title: "উৎপাদন ব্যাচ" };
 
@@ -28,10 +29,11 @@ const WEIGHT = /কেজি|kg|মণ|mon|টন|ton|গ্রাম|gram/i;
 export default async function ProductionBatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ctx = await requirePermission(RICE_MILL_ACCESS.millingView);
-  const [v, bagOf, profitAnalysis] = await Promise.all([
+  const [v, bagOf, profitAnalysis, bagProducts] = await Promise.all([
     loadProduction(ctx.business.id, id),
     bagUnits(ctx.business.id),
     millingProfitAnalysis(ctx.business.id, id),
+    packagingProductIds(ctx.business.id),
   ]);
   if (!v) notFound();
   const t = await getT();
@@ -49,6 +51,7 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
     const bagSizeKg = !isNoBag && (i as any).bagSizeKg ? num((i as any).bagSizeKg) : null;
     return {
       id: i.id,
+      productId: i.productId,
       name: i.product.name,
       code: i.product.code ?? null,
       unit,
@@ -62,7 +65,14 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
       warehouse: i.warehouse?.name ?? null,
     };
   };
-  const inputs = v.items.filter((i) => i.direction < 0).map(line);
+  const consumed = v.items.filter((i) => i.direction < 0).map(line);
+  // empty packing bags are listed apart, in pieces: not part of the raw material weight, the yield or the loss
+  const inputs = consumed.filter((l) => !isPackagingInput(bagProducts, l));
+  const packaging = consumed
+    .filter((l) => isPackagingInput(bagProducts, l))
+    .map((l) => ({ ...l, cost: profitAnalysis?.rawInputs.find((r) => r.id === l.id)?.fifoCost ?? l.cost }));
+  const packagingQty = round3(packaging.reduce((s, l) => s + l.qty, 0));
+  const packagingCost = round2(packaging.reduce((s, l) => s + l.cost, 0));
   const outputs = v.items.filter((i) => i.direction > 0).map(line);
   // loss: in kg when every line is a weight, else in the one shared unit, else not shown
   const allWeight = [...inputs, ...outputs].every((l) => l.kg !== null);
@@ -79,7 +89,8 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
   const godownNames = [...new Set(v.items.map((i) => i.warehouse?.name).filter((n): n is string => !!n))].join(", ") || "—";
   const inBags = round2(inputs.reduce((s, l) => s + (l.bags ?? 0), 0));
   const outBags = round2(outputs.reduce((s, l) => s + (l.bags ?? 0), 0));
-  const totalRawCost = profitAnalysis ? profitAnalysis.totalRawFifoCost : inputs.reduce((s, l) => s + l.cost, 0);
+  const totalCost = profitAnalysis ? profitAnalysis.totalRawFifoCost : round2(inputs.reduce((s, l) => s + l.cost, 0) + packagingCost);
+  const totalRawCost = round2(totalCost - packagingCost);
   const totalPotentialRevenue = profitAnalysis?.totalPotentialRevenue ?? 0;
   const totalNetProfit = profitAnalysis ? profitAnalysis.totalNetProfit : 0;
   const overallMarginPct = profitAnalysis ? profitAnalysis.overallMarginPct : 0;
@@ -190,6 +201,44 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
             </table>
           </div>
         </section>
+
+        {packaging.length > 0 && (
+          <section className="mb-6 print:mb-3 print:break-inside-avoid" id="batch-packaging-section">
+            <h2 className="mb-2 text-sm font-bold text-ink-900 print:text-xs">{t("প্যাকিং বস্তা (পিস হিসাবে — ধানের ওজন, ফলন ও লসের বাইরে)")}</h2>
+            <table className="w-full border-collapse text-sm print:text-[10px]" id="batch-packaging">
+              <thead className="bg-slate-50 text-xs print:bg-white">
+                <tr>
+                  <th className={`${cell} text-left`}>{t("বস্তার নাম")}</th>
+                  <th className={`${cell} text-right`}>{t("পরিমাণ (পিস)")}</th>
+                  <th className={`${cell} text-right`}>{t("দর / পিস")}</th>
+                  <th className={`${cell} text-right`}>{t("মোট খরচ")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {packaging.map((l) => (
+                  <tr key={l.id}>
+                    <td className={`${cell} font-semibold`}>{l.name}</td>
+                    <td className={`${cell} text-right tabular-nums`}>{formatQty(l.qty)} {t("পিস")}</td>
+                    <td className={`${cell} text-right tabular-nums`}>{l.qty > 0 ? formatMoney(round2(l.cost / l.qty), cur) : "—"}</td>
+                    <td className={`${cell} text-right font-semibold tabular-nums`}>{formatMoney(l.cost, cur)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-300 bg-slate-50/75 font-semibold print:bg-transparent">
+                <tr>
+                  <td className={cell}>{t("মোট প্যাকিং বস্তা")}</td>
+                  <td className={`${cell} text-right tabular-nums`}>{formatQty(packagingQty)} {t("পিস")}</td>
+                  <td className={`${cell} text-right`}>—</td>
+                  <td className={`${cell} text-right tabular-nums`}>{formatMoney(packagingCost, cur)}</td>
+                </tr>
+                <tr>
+                  <td colSpan={3} className={cell}>{t("সর্বমোট ক্রয়মূল্য (কাঁচামাল + প্যাকিং বস্তা)")}</td>
+                  <td className={`${cell} text-right font-bold tabular-nums`}>{formatMoney(totalCost, cur)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
+        )}
 
         {/* ── 2. Unified Finished Goods & Yield Table */}
         <section className="mb-6 print:mb-3 print:break-inside-avoid" id="batch-outputs-section">
@@ -333,8 +382,13 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
               <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3.5 shadow-2xs print:border-slate-300 print:p-2">
                 <p className="text-xs font-semibold text-slate-500">{t("(-) ব্যবহৃত কাঁচামালের মোট ক্রয়মূল্য (টাকা)")}</p>
                 <p className="mt-1 text-xl font-extrabold text-rose-700 tabular-nums print:text-base">
-                  - {formatMoney(totalRawCost, cur)}
+                  - {formatMoney(totalCost, cur)}
                 </p>
+                {packaging.length > 0 && (
+                  <p className="mt-1 text-xs font-semibold text-slate-600 print:text-[9px]">
+                    {t("কাঁচামাল")} {formatMoney(totalRawCost, cur)} + {t("প্যাকিং বস্তা")} {formatMoney(packagingCost, cur)}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-slate-500 print:text-[9px]">
                   {profitAnalysis.consumedLots.length > 0
                     ? `${toBnDigits(profitAnalysis.consumedLots.length)} ${t("টি ক্রয় লটের প্রকৃত খরচের যোগফল (FIFO)")}`

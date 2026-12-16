@@ -4,8 +4,17 @@ import "server-only";
 import { num, prisma } from "@/lib/db";
 import { round2, round3 } from "@/lib/calc";
 import { bagUnits, lineBags, millingProfitAnalysis, toKg } from "./rice-mill";
+import { isPackagingInput, packagingProductIds } from "./packaging-lines";
 
 const WEIGHT = /কেজি|kg|মণ|mon|টন|ton|গ্রাম|gram/i;
+
+/** Empty packing bags consumed by a batch: counted in pieces — never weight, so never part of paddy, yield or loss. */
+export interface BatchPackagingRow {
+  productId: string;
+  name: string;
+  qty: number;
+  cost: number;
+}
 
 export interface BatchInputRow {
   productId: string;
@@ -28,7 +37,7 @@ export interface BatchOutputRow {
 }
 
 export async function combinedBatchSummary(businessId: string, voucherIds: string[]) {
-  const [vouchers, bagOf] = await Promise.all([
+  const [vouchers, bagOf, bagProducts] = await Promise.all([
     prisma.voucher.findMany({
       where: { businessId, type: "PRODUCTION", id: { in: voucherIds } },
       orderBy: [{ date: "asc" }, { createdAt: "asc" }],
@@ -44,10 +53,12 @@ export async function combinedBatchSummary(businessId: string, voucherIds: strin
       },
     }),
     bagUnits(businessId),
+    packagingProductIds(businessId),
   ]);
 
   const inputs = new Map<string, BatchInputRow>();
   const outputs = new Map<string, BatchOutputRow>();
+  const packaging = new Map<string, BatchPackagingRow>();
   const godowns = new Set<string>();
   let nonWeightLines = 0;
 
@@ -60,6 +71,15 @@ export async function combinedBatchSummary(businessId: string, voucherIds: strin
       for (const i of v.items) {
         if (i.warehouse?.name) godowns.add(i.warehouse.name);
         const unit = i.product.unit.name;
+        const isPackaging = i.direction < 0 && isPackagingInput(bagProducts, { productId: i.productId, unit, name: i.product.name });
+        if (isPackaging) {
+          const cost = analysis?.rawInputs.find((r) => r.id === i.id)?.fifoCost ?? num(i.costAmount);
+          const row = packaging.get(i.productId) ?? { productId: i.productId, name: i.product.name, qty: 0, cost: 0 };
+          row.qty = round3(row.qty + num(i.baseQuantity));
+          row.cost = round2(row.cost + cost);
+          packaging.set(i.productId, row);
+          continue;
+        }
         if (!WEIGHT.test(unit)) nonWeightLines++;
         const kg = round3(toKg(num(i.baseQuantity), unit));
         const extra = i as { emptyBagProductId?: string | null; bagCount?: number | null; totalBags?: number | null };
@@ -96,10 +116,14 @@ export async function combinedBatchSummary(businessId: string, voucherIds: strin
   const inKg = round3(inputRows.reduce((s, r) => s + r.kg, 0));
   const inBags = round2(inputRows.reduce((s, r) => s + r.bags, 0));
   const rawCost = round2(inputRows.reduce((s, r) => s + r.cost, 0));
+  const packagingRows = [...packaging.values()].sort((a, b) => b.qty - a.qty);
+  const packagingQty = round3(packagingRows.reduce((s, r) => s + r.qty, 0));
+  const packagingCost = round2(packagingRows.reduce((s, r) => s + r.cost, 0));
+  const totalCost = round2(rawCost + packagingCost);
   const outKg = round3(outputRows.reduce((s, r) => s + r.kg, 0));
   const outBags = round2(outputRows.reduce((s, r) => s + r.bags, 0));
   const revenue = round2(outputRows.reduce((s, r) => s + r.revenue, 0));
-  const profit = round2(revenue - rawCost);
+  const profit = round2(revenue - totalCost);
   const lossKg = round3(inKg - outKg);
 
   return {
@@ -112,6 +136,10 @@ export async function combinedBatchSummary(businessId: string, voucherIds: strin
     inKg,
     inBags,
     rawCost,
+    packaging: packagingRows,
+    packagingQty,
+    packagingCost,
+    totalCost,
     outKg,
     outBags,
     revenue,
