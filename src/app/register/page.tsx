@@ -6,7 +6,6 @@ import { getCurrentUser } from "@/server/auth";
 import { platformSettings } from "@/server/services/subscriptions";
 import { registrationPolicy } from "@/server/services/registration";
 import { otpAvailable } from "@/server/sms/otp";
-import { emailOtpRequired } from "@/server/services/email-otp";
 import { AuthShell } from "../login/auth-shell";
 import { RegisterForm } from "./register-form";
 
@@ -34,7 +33,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         </>
       }
     >
-      {enabled ? <RegisterForm emailRequired={emailOtpRequired()} otpRequired={otpAvailable() && process.env.REGISTRATION_OTP !== "false"} plan={chosen ? { code: chosen.code, label: chosen.nameBn } : null} /> : <p className="text-sm text-slate-600">এই মুহূর্তে নতুন অ্যাকাউন্ট খোলা বন্ধ আছে। প্রশাসকের সাথে যোগাযোগ করুন।</p>}
+      {enabled ? <RegisterForm otpRequired={otpAvailable() && process.env.REGISTRATION_OTP !== "false"} plan={chosen ? { code: chosen.code, label: chosen.nameBn } : null} /> : <p className="text-sm text-slate-600">এই মুহূর্তে নতুন অ্যাকাউন্ট খোলা বন্ধ আছে। প্রশাসকের সাথে যোগাযোগ করুন।</p>}
     </AuthShell>
   );
 }

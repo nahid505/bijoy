@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { ActionForm, Field, SubmitButton } from "@/components/forms";
 import { useToast } from "@/components/toaster";
-import { EmailCodeField } from "@/components/email-code";
-import { registerAction, requestRegistrationEmailOtpAction, requestRegistrationOtpAction } from "@/server/actions/auth";
+import { registerAction, requestRegistrationOtpAction } from "@/server/actions/auth";
 
 const rules = (pw: string) => [
   { ok: pw.length >= 8, text: "কমপক্ষে ৮ অক্ষর" },
@@ -41,7 +40,7 @@ function SendCodeButton() {
   );
 }
 
-export function RegisterForm({ otpRequired = false, emailRequired = false, plan = null }: { otpRequired?: boolean; emailRequired?: boolean; plan?: { code: string; label: string } | null }) {
+export function RegisterForm({ otpRequired = false, plan = null }: { otpRequired?: boolean; plan?: { code: string; label: string } | null }) {
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
   return (
@@ -57,21 +56,13 @@ export function RegisterForm({ otpRequired = false, emailRequired = false, plan 
           <input type="hidden" name="plan" value={plan.code} />
         </p>
       )}
-      {emailRequired && (
-        <>
-          <Field label="Gmail ঠিকানা *" name="email" hint="এটিই আপনার অ্যাকাউন্টের মূল ঠিকানা — লগইন ও পাসওয়ার্ড রিসেট হবে এই Gmail দিয়ে">
-            <input id="email" name="email" type="email" required maxLength={200} autoComplete="email" className="input text-base" placeholder="you@gmail.com" />
-          </Field>
-          <EmailCodeField name="emailOtp" fields={["email"]} send={requestRegistrationEmailOtpAction} label="Gmail-এ পাঠানো কোড *" />
-        </>
-      )}
       <Field label="ব্যবসার/প্রতিষ্ঠানের নাম *" name="businessName">
         <input id="businessName" name="businessName" required maxLength={120} autoComplete="organization" className="input" placeholder="যেমন: রহমান এন্টারপ্রাইজ" />
       </Field>
       <Field label="মালিকের নাম *" name="ownerName">
         <input id="ownerName" name="ownerName" required maxLength={100} autoComplete="name" className="input" />
       </Field>
-      <Field label="মোবাইল নম্বর *" name="mobile" hint="মোবাইল নম্বর দিয়েও লগইন করা যাবে">
+      <Field label="মোবাইল নম্বর *" name="mobile" hint="এই নম্বর দিয়েই লগইন করবেন">
         <div className="flex gap-2">
           <input id="mobile" name="mobile" type="tel" inputMode="tel" required maxLength={20} autoComplete="tel" className="input" placeholder="01XXXXXXXXX" />
           {otpRequired && <SendCodeButton />}
@@ -82,11 +73,9 @@ export function RegisterForm({ otpRequired = false, emailRequired = false, plan 
           <input id="otp" name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="input tracking-[0.4em]" placeholder="••••••" />
         </Field>
       )}
-      {!emailRequired && (
-        <Field label="ইমেইল (ঐচ্ছিক)" name="email">
-          <input id="email" name="email" type="email" maxLength={200} autoComplete="email" className="input" placeholder="you@gmail.com" />
-        </Field>
-      )}
+      <Field label="ইমেইল (ঐচ্ছিক)" name="email">
+        <input id="email" name="email" type="email" maxLength={200} autoComplete="email" className="input" placeholder="you@example.com" />
+      </Field>
       <Field label="ঠিকানা (ঐচ্ছিক)" name="address">
         <input id="address" name="address" maxLength={300} autoComplete="street-address" className="input" />
       </Field>

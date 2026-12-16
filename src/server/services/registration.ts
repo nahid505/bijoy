@@ -31,7 +31,7 @@ export function registrationPolicy(env: Record<string, string | undefined> = pro
 const tooMany = (until: Date, now: Date) =>
   new UserError(`অনেকবার অ্যাকাউন্ট তৈরির চেষ্টা হয়েছে। ${toBnDigits(Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 60_000)))} মিনিট পর আবার চেষ্টা করুন।`);
 
-export async function registerAccount(db: PrismaClient, input: RegistrationInput, meta: { clientIp: string | null; now?: Date; emailVerified?: boolean }) {
+export async function registerAccount(db: PrismaClient, input: RegistrationInput, meta: { clientIp: string | null; now?: Date }) {
   const policy = registrationPolicy();
   if (!policy.enabled) throw new UserError("এই মুহূর্তে নতুন অ্যাকাউন্ট খোলা বন্ধ আছে। প্রশাসকের সাথে যোগাযোগ করুন।");
   const now = meta.now ?? new Date();
@@ -59,7 +59,7 @@ export async function registerAccount(db: PrismaClient, input: RegistrationInput
     return await withBypassTenantCheck(async () =>
       db.$transaction(
         async (tx) => {
-          const user = await tx.user.create({ data: { name: input.ownerName, mobile: input.mobile, email: input.email, passwordHash, emailVerifiedAt: meta.emailVerified && input.email ? now : null } });
+          const user = await tx.user.create({ data: { name: input.ownerName, mobile: input.mobile, email: input.email, passwordHash } });
           const business = await createBusiness(tx, { name: input.businessName, ownerUserId: user.id, mobile: input.mobile, address: input.address, planCode: input.plan }); // business types: chosen later in settings
           if (input.email) await tx.business.update({ where: { id: business.id }, data: { email: input.email } });
           await tx.auditLog.create({

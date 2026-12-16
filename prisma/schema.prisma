@@ -306,7 +306,6 @@ model User {
   isSuperAdmin      Boolean   @default(false) // platform operator (Super Admin panel); not tied to a business
   name              String
   email             String?   @unique // optional for self-registered accounts (they sign in with their mobile)
-  emailVerifiedAt   DateTime? // set when a code mailed to this address was entered
   mobile            String?   @unique // normalised Bangladeshi mobile: 01XXXXXXXXX
   passwordHash      String
   loginOtpEnabled   Boolean   @default(false) // second step: SMS code after the password
@@ -1219,20 +1218,6 @@ model SmsOtp {
   createdAt   DateTime   @default(now())
 
   @@index([mobile, purpose, createdAt])
-}
-
-/// One-time code mailed to an address (sign-up, password reset / change, adding a Gmail).
-model EmailOtp {
-  id         String    @id @default(cuid())
-  purpose    String
-  email      String
-  codeHash   String
-  expiresAt  DateTime
-  attempts   Int       @default(0)
-  consumedAt DateTime?
-  createdAt  DateTime  @default(now())
-
-  @@index([email, purpose, createdAt])
 }
 
 // ───────────────────────── Payroll ─────────────────────────

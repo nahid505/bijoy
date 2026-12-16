@@ -4,15 +4,13 @@ import { DetailRow, PageHeader } from "@/components/ui";
 import { can, requireContext } from "@/server/auth";
 import { prisma } from "@/lib/db";
 import { otpAvailable } from "@/server/sms/otp";
-import { emailOtpAvailable } from "@/server/services/email-otp";
-import { ChangePasswordForm, GmailForm, ProfileForm, SecurityPrefsForm } from "./password-form";
+import { ChangePasswordForm, ProfileForm, SecurityPrefsForm } from "./password-form";
 
 export const metadata: Metadata = { title: "অ্যাকাউন্ট সেটিং" };
 
 export default async function AccountPage() {
   const ctx = await requireContext();
-  const prefs = await prisma.user.findUniqueOrThrow({ where: { id: ctx.user.id }, select: { loginOtpEnabled: true, loginAlertEnabled: true, email: true, emailVerifiedAt: true } });
-  const mailReady = emailOtpAvailable();
+  const prefs = await prisma.user.findUniqueOrThrow({ where: { id: ctx.user.id }, select: { loginOtpEnabled: true, loginAlertEnabled: true } });
   const canManageAccounts = can(ctx, "accounts:manage");
   return (
     <>
@@ -33,16 +31,7 @@ export default async function AccountPage() {
         </section>
         <section className="panel">
           <div className="panel-head"><h2 className="panel-title">পাসওয়ার্ড পরিবর্তন</h2></div>
-          <div className="p-4"><ChangePasswordForm codeRequired={mailReady && !!prefs.email} /></div>
-        </section>
-        <section className="panel" id="gmail">
-          <div className="panel-head"><h2 className="panel-title">Gmail অ্যাকাউন্ট</h2></div>
-          <div className="space-y-3 p-4">
-            <p className="break-all text-base">
-              {prefs.email ? <>বর্তমান: <strong>{prefs.email}</strong> — {prefs.emailVerifiedAt ? <span className="font-semibold text-emerald-700">যাচাইকৃত</span> : <span className="font-semibold text-amber-700">যাচাই হয়নি</span>}</> : <span className="font-semibold text-amber-700">কোনো Gmail যুক্ত নেই — পাসওয়ার্ড রিসেটের জন্য যুক্ত করুন</span>}
-            </p>
-            <GmailForm email={prefs.email} available={mailReady} />
-          </div>
+          <div className="p-4"><ChangePasswordForm /></div>
         </section>
         <section className="panel">
           <div className="panel-head"><h2 className="panel-title">লগইন নিরাপত্তা</h2></div>

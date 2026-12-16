@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 
-const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password", "/pricing", "/api/health", "/api/cron", "/api/sms/dlr", "/api/billing/callback", "/api/billing/webhook"]; // /api/cron and /api/sms/dlr authenticate with their own secrets
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/pricing", "/api/health", "/api/cron", "/api/sms/dlr", "/api/billing/callback", "/api/billing/webhook"]; // /api/cron and /api/sms/dlr authenticate with their own secrets
 
 /**
  * Per-request Content-Security-Policy. Scripts must carry this request's nonce (Next.js adds it
