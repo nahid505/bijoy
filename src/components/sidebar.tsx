@@ -176,14 +176,17 @@ export function MobileNav({
               </button>
             );
           }
-          const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+          // the report tab opens the day book but stands for every report page
+          const section = tab.href === "/reports/day-book" ? "/reports" : tab.href;
+          const active = pathname === section || pathname.startsWith(`${section}/`);
           return (
             <Link
               prefetch={false}
               key={tab.href}
               href={tab.href}
+              aria-current={active ? "page" : undefined}
               className={`flex flex-1 min-w-[64px] flex-col items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-2 text-center transition-all ${
-                active ? "bg-ink-800 text-brand-300 font-bold shadow-xs" : "text-ink-200 hover:bg-ink-800/60 hover:text-white"
+                active ? "bg-brand-700 text-white font-bold shadow-xs" : "text-ink-200 hover:bg-ink-800/60 hover:text-white"
               }`}
             >
               <Icon d={tab.icon} className="h-6 w-6 shrink-0" />
