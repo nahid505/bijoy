@@ -17,6 +17,9 @@ export const EXPENSE_CATEGORY_KEYS = EXPENSE_CATEGORIES.map((c) => c.key) as [Ex
 
 export const categoryLabel = (key: string): string => EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? key;
 
+/** most expense rows one "save" of the add form takes */
+export const MAX_BULK_EXPENSES = 30;
+
 export const PAYMENT_METHODS = [
   { key: "CASH", label: "ক্যাশ" },
   { key: "BANK", label: "ব্যাংক" },

@@ -3,15 +3,16 @@
 // ডিপো কমিশন ও ব্যয় হিসাব: add / edit modal for a commission or an expense entry, the two add buttons and the row actions.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { NumericField } from "@/components/numeric-field";
-import { toDateInput } from "@/lib/format";
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/company-depot";
+import { MoneyInput } from "@/components/money-input";
+import { formatMoney, toBn, toDateInput } from "@/lib/format";
+import { EXPENSE_CATEGORIES, MAX_BULK_EXPENSES, PAYMENT_METHODS } from "@/lib/company-depot";
 import {
   deleteCompanyDepotCommissionAction,
   deleteCompanyDepotExpenseAction,
   companyDepotFormOptionsAction,
   saveCompanyDepotCommissionAction,
   saveCompanyDepotExpenseAction,
+  saveCompanyDepotExpensesAction,
 } from "@/server/actions/company-depot";
 
 export type EntryKind = "commission" | "expense";
@@ -31,11 +32,25 @@ export interface EntryInitial {
 
 const ctrl = "input w-full min-w-0";
 
+interface ExpenseLine {
+  key: number;
+  category: string;
+  amount: string;
+  note: string;
+}
+const newLine = (key: number): ExpenseLine => ({ key, category: EXPENSE_CATEGORIES[0].key, amount: "", note: "" });
+
 export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initial?: EntryInitial; onClose: () => void }) {
   const router = useRouter();
   const isCommission = kind === "commission";
   const [date, setDate] = useState(initial?.day ?? toDateInput());
-  const [amount, setAmount] = useState<number | "">(initial?.amount ?? "");
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
+  // adding expenses: any number of rows saved together; a commission or an edit is one entry
+  const bulk = !isCommission && !initial;
+  const [lines, setLines] = useState<ExpenseLine[]>([newLine(0)]);
+  const total = lines.reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const setLine = (key: number, patch: Partial<ExpenseLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const addLine = () => setLines((ls) => [...ls, newLine(Math.max(...ls.map((l) => l.key)) + 1)]);
   const [method, setMethod] = useState(initial?.method ?? "CASH");
   const [bankAccountId, setBankAccountId] = useState(initial?.bankAccountId ?? "");
   const [banks, setBanks] = useState<{ id: string; name: string }[] | null>(null);
@@ -59,12 +74,22 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
     e.preventDefault();
     if (busy) return;
     setErr(null);
-    if (typeof amount !== "number" || amount <= 0) return setErr("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    if (bulk) {
+      const bad = lines.findIndex((l) => !(Number(l.amount) > 0));
+      if (bad >= 0) return setErr(`${toBn(bad + 1)} নং খরচের টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।`);
+    } else if (!(Number(amount) > 0)) return setErr("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
     setBusy(true);
     try {
+      if (bulk) {
+        const r = await saveCompanyDepotExpensesAction({ date, method, bankAccountId: method === "BANK" ? bankAccountId : "", rows: lines.map(({ category, amount, note }) => ({ category, amount, note })) });
+        if (!r.ok) return setErr(r.message);
+        router.refresh();
+        onClose();
+        return;
+      }
       const fd = new FormData();
       fd.set("date", date);
-      fd.set("amount", String(amount));
+      fd.set("amount", amount);
       fd.set("method", method);
       if (method === "BANK") fd.set("bankAccountId", bankAccountId);
       fd.set("note", note);
@@ -100,7 +125,7 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">{isCommission ? "সংরক্ষণ করলেই এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংকে যোগ হবে।" : "সংরক্ষণ করলেই এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংক থেকে কমবে।"} যাচাই/অনুমোদন মূল হিসাবের নিজস্ব অনুমোদন কিউ থেকে হবে।</p>
           {err && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">⚠️ {err}</div>}
 
-          {!isCommission && (
+          {!isCommission && !bulk && (
             <div>
               <label className="mb-1 block font-semibold text-ink-700">খরচের খাত *</label>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -124,10 +149,12 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
               <label className="mb-1 block font-semibold text-ink-700">তারিখ *</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={ctrl} required />
             </div>
-            <div className="min-w-0">
-              <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
-              <NumericField min="0.01" value={amount} onValueChange={setAmount} required className={`${ctrl} text-lg font-bold ${tone.amt}`} placeholder="০" />
-            </div>
+            {!bulk && (
+              <div className="min-w-0">
+                <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
+                <MoneyInput value={amount} onValueChange={setAmount} required className={`${ctrl} text-lg font-bold ${tone.amt}`} placeholder="০" />
+              </div>
+            )}
           </div>
 
           <div>
@@ -167,11 +194,56 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
             </div>
           )}
 
-          <div>
-            <label className="mb-1 block font-semibold text-ink-700">নোট</label>
-            <input value={note} onChange={(e) => setNote(e.target.value)} className={ctrl} maxLength={500} placeholder={isCommission ? "অতিরিক্ত কিছু লেখার থাকলে" : "যেমন: ট্রাকের ডিজেল, ড্রাইভারের ট্রিপ ভাতা"} />
-          </div>
+          {!bulk && (
+            <div>
+              <label className="mb-1 block font-semibold text-ink-700">নোট</label>
+              <input value={note} onChange={(e) => setNote(e.target.value)} className={ctrl} maxLength={500} placeholder={isCommission ? "অতিরিক্ত কিছু লেখার থাকলে" : "যেমন: ট্রাকের ডিজেল, ড্রাইভারের ট্রিপ ভাতা"} />
+            </div>
+          )}
+
+          {bulk && (
+            <div className="space-y-3">
+              {lines.map((l, i) => (
+                <fieldset key={l.key} className="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-base font-bold text-rose-900">খরচ {toBn(i + 1)}</span>
+                    {lines.length > 1 && (
+                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} disabled={busy} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-sm font-bold text-red-700 hover:bg-red-50" aria-label={`খরচ ${toBn(i + 1)} মুছুন`}>
+                        🗑️ মুছুন
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block min-w-0">
+                      <span className="mb-1 block font-semibold text-ink-700">খরচের খাত *</span>
+                      <select value={l.category} onChange={(e) => setLine(l.key, { category: e.target.value })} className={`${ctrl} text-base font-bold`}>
+                        {EXPENSE_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.icon} {c.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</span>
+                      <MoneyInput value={l.amount} onValueChange={(v) => setLine(l.key, { amount: v })} required autoFocus={i > 0 && i === lines.length - 1} className={`${ctrl} text-lg font-bold ${tone.amt}`} placeholder="০" />
+                    </label>
+                    <label className="block min-w-0 sm:col-span-2">
+                      <span className="mb-1 block font-semibold text-ink-700">নোট</span>
+                      <input value={l.note} onChange={(e) => setLine(l.key, { note: e.target.value })} className={ctrl} maxLength={500} placeholder={EXPENSE_CATEGORIES.find((c) => c.key === l.category)?.hint} />
+                    </label>
+                  </div>
+                </fieldset>
+              ))}
+              <button type="button" onClick={addLine} disabled={busy || lines.length >= MAX_BULK_EXPENSES} className="w-full rounded-xl border-2 border-dashed border-rose-300 px-4 py-3 text-base font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-50">
+                + আরেকটি খরচ যোগ করুন
+              </button>
+            </div>
+          )}
         </div>
+
+        {bulk && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-rule bg-rose-50 px-4 py-3 sm:px-6" aria-live="polite">
+            <span className="text-base font-bold text-rose-900">মোট খরচ ({toBn(lines.length)}টি)</span>
+            <span className="text-2xl font-extrabold text-rose-800">{formatMoney(total)}</span>
+          </div>
+        )}
 
         <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-4 py-3 sm:px-6">
           <button type="button" onClick={onClose} className="btn-outline" disabled={busy}>বাতিল</button>
