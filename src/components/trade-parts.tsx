@@ -83,6 +83,7 @@ export interface PaymentRow {
 }
 
 import { useT } from "./lang";
+import { MoneyInput } from "./money-input";
 
 let seq = 5000;
 export const nextKey = () => ++seq;
@@ -157,7 +158,7 @@ export function PaymentRows({
       {rows.map((r) => (
         <div key={r.key} className="grid grid-cols-12 gap-1.5">
           <div className="col-span-5"><SearchableAccountSelect scope="cash" book={book} known={cashAccounts} value={r.accountId} onChange={(v) => update(r.key, { accountId: v })} placeholder={t("মাধ্যম")} ariaLabel={t("পরিশোধের মাধ্যম")} currency={currency} /></div>
-          <input className="input-num col-span-3" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={r.amount} placeholder={t("টাকা")} onChange={(e) => update(r.key, { amount: e.target.value })} aria-label={t("টাকা")} />
+          <MoneyInput className="input-num col-span-3" value={r.amount} placeholder={t("টাকা")} onValueChange={(v) => update(r.key, { amount: v })} aria-label={t("টাকা")} />
           <input className="input col-span-3" value={r.reference} placeholder={t("রেফ/TrxID")} onChange={(e) => update(r.key, { reference: e.target.value })} aria-label={t("রেফারেন্স")} />
           <button type="button" className="btn-ghost btn-sm col-span-1 text-credit" aria-label={t("মাধ্যম মুছুন")} onClick={() => setRows(rows.filter((x) => x.key !== r.key))}>✕</button>
         </div>

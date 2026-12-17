@@ -6,6 +6,7 @@ import { unitConversionFactor } from "@/lib/accounting";
 import { computeTotals, lineAmount, round2 } from "@/lib/calc";
 import { formatDrCr, formatMoney, formatQty, toBnDigits } from "@/lib/format";
 import { SearchSelect } from "./search-select";
+import { MoneyInput } from "./money-input";
 import { EntryDateInput } from "./entry-date-input";
 import { ActionForm, FieldError, SubmitButton, useFormCtx, type FormAction } from "./forms";
 import { SearchableAccountSelect, type AccountItem } from "./account-select";
@@ -440,14 +441,11 @@ export function TradeVoucherForm({
             <label className="label text-xs" htmlFor="v-fare">
               {t("ট্রিপ ভাড়া (টাকা)")}
             </label>
-            <input
+            <MoneyInput
               id="v-fare"
-              type="text"
-              inputMode="decimal"
-              data-numeric
               className="input text-xs text-right font-medium"
               value={transportFare}
-              onChange={(e) => setTransportFare(e.target.value)}
+              onValueChange={(v) => setTransportFare(v)}
               placeholder="০.০০"
             />
           </div>
@@ -694,15 +692,10 @@ export function TradeVoucherForm({
                           {/* ৭. ক্রয় দর (Rate) */}
                           <td className="px-3 py-3">
                             <div className="flex items-center justify-end">
-                              <input
+                              <MoneyInput
                                 className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm"
-                                type="text"
-                                inputMode="decimal"
-                                data-numeric
-                                min="0"
-                                step="0.01"
                                 value={l.rate}
-                                onChange={(e) => update(l.key, { rate: e.target.value })}
+                                onValueChange={(v) => update(l.key, { rate: v })}
                                 aria-label={t("ক্রয় দর")}
                               />
                             </div>
@@ -843,8 +836,8 @@ export function TradeVoucherForm({
                           <FieldError name={`items.${idx}.freeQuantity`} />
                         </td>
                       )}
-                      <td><input className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={l.rate} onChange={(e) => update(l.key, { rate: e.target.value })} aria-label={t("দর")} /></td>
-                      <td><input className="input-num w-20 min-w-[70px] text-center border rounded px-2 py-1.5 text-base sm:text-sm" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={l.discount} placeholder="0" onChange={(e) => update(l.key, { discount: e.target.value })} aria-label={t("ছাড়")} /></td>
+                      <td><MoneyInput className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm" value={l.rate} onValueChange={(v) => update(l.key, { rate: v })} aria-label={t("দর")} /></td>
+                      <td><MoneyInput className="input-num w-20 min-w-[70px] text-center border rounded px-2 py-1.5 text-base sm:text-sm" value={l.discount} placeholder="0" onValueChange={(v) => update(l.key, { discount: v })} aria-label={t("ছাড়")} /></td>
                       <td className="num min-w-[110px] text-right font-bold whitespace-nowrap">{formatMoney(lineAmount({ quantity: Number(l.quantity) || 0, unitPrice: Number(l.rate) || 0, discount: Number(l.discount) || 0 }), currency)}</td>
                       <td>{lines.length > 1 && <button type="button" className="btn-ghost btn-sm text-credit" aria-label={t("সারি মুছুন")} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>✕</button>}</td>
                     </tr>
@@ -883,7 +876,7 @@ export function TradeVoucherForm({
             <Row label="উপমোট" value={formatMoney(totals.subtotal, currency)} />
             <div className="flex items-center justify-between gap-3">
               <dt className="text-slate-600">{t("ছাড় (৳)")}</dt>
-              <dd><input className="input-num w-32" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} aria-label={t("ছাড়")} /></dd>
+              <dd><MoneyInput className="input-num w-32" value={discount} onValueChange={(v) => setDiscount(v)} aria-label={t("ছাড়")} /></dd>
             </div>
             {kind === "SALES" && (
               <div className="flex items-center justify-between gap-3">
@@ -996,7 +989,7 @@ export function CashVoucherForm({
                       <FieldError name={`lines.${idx}.accountId`} />
                     </td>
                     <td>
-                      <input className="input-num" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={l.amount} onChange={(e) => update(l.key, { amount: e.target.value })} aria-label={t("টাকা")} />
+                      <MoneyInput className="input-num" value={l.amount} onValueChange={(v) => update(l.key, { amount: v })} aria-label={t("টাকা")} />
                       <FieldError name={`lines.${idx}.amount`} />
                     </td>
                     <td><input className="input" value={l.narration} onChange={(e) => update(l.key, { narration: e.target.value })} aria-label={t("লাইন বিবরণ")} /></td>
@@ -1079,8 +1072,8 @@ export function JournalVoucherForm({ action, accounts, defaults, currency, cance
               {lines.map((l, idx) => (
                 <tr key={l.key}>
                   <td><SearchableAccountSelect scope="all" known={accounts} value={l.accountId} onChange={(v) => update(l.key, { accountId: v })} currency={currency} ariaLabel={`${t("হিসাব")}, ${t("সারি")} ${idx + 1}`} /><FieldError name={`lines.${idx}.accountId`} /></td>
-                  <td><input className="input-num" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={l.debit} onChange={(e) => update(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} aria-label={t("ডেবিট")} /><FieldError name={`lines.${idx}.debit`} /></td>
-                  <td><input className="input-num" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={l.credit} onChange={(e) => update(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} aria-label={t("ক্রেডিট")} /></td>
+                  <td><MoneyInput className="input-num" value={l.debit} onValueChange={(v) => update(l.key, { debit: v, credit: v ? "" : l.credit })} aria-label={t("ডেবিট")} /><FieldError name={`lines.${idx}.debit`} /></td>
+                  <td><MoneyInput className="input-num" value={l.credit} onValueChange={(v) => update(l.key, { credit: v, debit: v ? "" : l.debit })} aria-label={t("ক্রেডিট")} /></td>
                   <td><input className="input" value={l.narration} onChange={(e) => update(l.key, { narration: e.target.value })} aria-label={t("লাইন বিবরণ")} /></td>
                   <td>{lines.length > 2 && <button type="button" className="btn-ghost btn-sm text-credit" aria-label={t("সারি মুছুন")} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>✕</button>}</td>
                 </tr>
@@ -1222,7 +1215,7 @@ export function StockJournalForm({
                       {p && <span className="text-[11px] text-slate-400">{unitName(p.unitId)}</span>}
                       <FieldError name={`lines.${idx}.quantity`} />
                     </td>
-                    <td><input className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm" type="text" inputMode="decimal" data-numeric min="0" step="0.01" value={l.rate} placeholder={p ? String(p.avgCost || p.purchasePrice) : ""} disabled={l.direction !== "1"} onChange={(e) => update(l.key, { rate: e.target.value })} aria-label={t("দর")} /></td>
+                    <td><MoneyInput className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm" value={l.rate} placeholder={p ? String(p.avgCost || p.purchasePrice) : ""} disabled={l.direction !== "1"} onValueChange={(v) => update(l.key, { rate: v })} aria-label={t("দর")} /></td>
                     <td className="num min-w-[110px] text-right font-bold whitespace-nowrap">{formatMoney(value(l), currency)}</td>
                     <td>{lines.length > 1 && <button type="button" className="btn-ghost btn-sm text-credit" aria-label={t("সারি মুছুন")} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>✕</button>}</td>
                   </tr>
