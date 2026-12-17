@@ -34,12 +34,40 @@ function getFallbackUrl(pathname: string): string {
 let lastPath = "";
 let pagesSeen = 0;
 
-/** True when the previous history entry is a page of this app, so "back" returns to where the user came from. */
-function hasInAppHistory(): boolean {
-  const nav = (window as Window & { navigation?: { canGoBack: boolean } }).navigation;
-  if (nav) return nav.canGoBack; // counts only this site's entries
-  if (window.history.length <= 1) return false;
-  return pagesSeen > 1 || document.referrer.startsWith(window.location.origin + "/");
+type NavigationLike = { currentEntry: { index: number } | null; entries(): { url: string | null }[] };
+
+/** Entries that "back" must never land on: this page itself and, on a voucher, its own edit / print
+ *  pages and entry forms (they only lead here again). */
+function leadsBackHere(path: string, current: string): boolean {
+  if (path === current || path === "/login") return true;
+  if (!/^\/vouchers\/v\/[^/]+$/.test(current)) return false;
+  return path.startsWith(`${current}/`) || /\/(new|edit)$/.test(path);
+}
+
+/** Goes back to the nearest earlier page of this app that is a different one. False: there is none. */
+function goBackInApp(current: string, goBack: () => void, fallback: () => void): boolean {
+  const nav = (window as Window & { navigation?: NavigationLike }).navigation;
+  if (nav?.currentEntry) {
+    const entries = nav.entries(); // this site's history only
+    const now = nav.currentEntry.index;
+    for (let i = now - 1; i >= 0; i--) {
+      const url = entries[i]?.url;
+      if (url && !leadsBackHere(new URL(url).pathname, current)) {
+        window.history.go(i - now);
+        return true;
+      }
+    }
+    return false;
+  }
+  // browsers without the Navigation API cannot look at the history: go back, and check where we landed
+  const referrer = document.referrer;
+  const fromApp = referrer !== window.location.href && referrer.startsWith(window.location.origin + "/");
+  if (window.history.length <= 1 || (pagesSeen <= 1 && !fromApp)) return false;
+  goBack();
+  window.setTimeout(() => {
+    if (window.location.pathname === current) fallback();
+  }, 700);
+  return true;
 }
 
 /**
@@ -64,12 +92,14 @@ export function BackButton({
         router.push(fallbackHref);
         return;
       }
-      // never leave the app: go back only to a page of ours, else to the fallback
-      if (hasInAppHistory()) {
-        router.back();
-      } else {
-        router.push(getFallbackUrl(pathname));
-      }
+      // never leave the app or reload this page: go back to a different page of ours, else to the list
+      const toFallback = () => {
+        // a page can name its own list: <span data-back-fallback="/…">
+        const own = document.querySelector<HTMLElement>("[data-back-fallback]")?.dataset.backFallback;
+        const target = own || getFallbackUrl(pathname);
+        router.push(target === pathname ? "/dashboard" : target);
+      };
+      if (!goBackInApp(pathname, () => router.back(), toFallback)) toFallback();
     }
   };
 

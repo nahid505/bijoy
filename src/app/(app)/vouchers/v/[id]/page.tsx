@@ -173,8 +173,12 @@ export default async function VoucherDetailPage({ params }: { params: Promise<{ 
     </div>
   );
 
+  // where "back" goes when there is no earlier page: the list this kind of voucher belongs to
+  const backTo = (depotBook ? depotList : v.type === "PRODUCTION" ? "/production" : v.depotDelivery ? "/depot/deliveries" : editable ? `/vouchers/${meta.slug}` : undefined) ?? "/dashboard";
+
   return (
     <>
+      <span hidden data-back-fallback={backTo} />
       <PageHeader
         title={`${t(meta.long)} · ${v.voucherNo}${depotBook ? ` (${t("ডিপো হিসাব")})` : ""}`}
         description={`${formatDate(v.date)}${v.partyAccount ? ` · ${v.partyAccount.name}` : ""}`}
