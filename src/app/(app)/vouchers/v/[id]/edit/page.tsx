@@ -25,9 +25,9 @@ export default async function EditVoucherPage({ params }: { params: Promise<{ id
     if (d?.voucherId) {
       redirect(`/depot/deliveries/${d.voucherId}/edit`);
     }
-    redirect("/depot/deliveries");
+    redirect("/dashboard");
   }
-  if (v.type === "OPENING") redirect("/depot/deliveries");
+  if (v.type === "OPENING") redirect(`/vouchers/v/${v.id}`); // opening balances are not edited here
   if (isPayrollVoucher(v.sourceKey)) redirect(`/vouchers/v/${v.id}`); // changed from the payroll module only
   if (v.verificationStatus && v.verificationStatus !== "UNVERIFIED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
     redirect(`/vouchers/v/${v.id}`);

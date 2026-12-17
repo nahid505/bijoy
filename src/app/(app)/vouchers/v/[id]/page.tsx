@@ -14,7 +14,7 @@ import { batchesOfItem, loadVoucher } from "@/server/voucher-detail";
 import { voucherAccess, voucherPermission } from "@/server/voucher-permissions";
 import { deleteVoucherAction } from "@/server/actions/vouchers";
 import { isPayrollVoucher } from "@/server/services/voucher";
-import { DEPOT_ACCESS, isDepot } from "@/lib/depot";
+import { DEPOT_ACCESS } from "@/lib/depot";
 import { canSeeVoucher } from "@/server/party-scope";
 import { getT } from "@/server/i18n";
 import { CollapsibleDeliveryInfo, CollapsibleJournal } from "./collapsible-journal";
@@ -35,9 +35,6 @@ export default async function VoucherDetailPage({ params }: { params: Promise<{ 
     });
     if (d?.voucherId) {
       redirect(`/vouchers/v/${d.voucherId}`);
-    }
-    if (isDepot(ctx.business.businessType)) {
-      redirect("/depot/deliveries");
     }
     redirect("/dashboard");
   }

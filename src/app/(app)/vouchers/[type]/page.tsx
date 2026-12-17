@@ -9,7 +9,6 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { Badge, EmptyState, FilterField, PageHeader, Pagination, SortHeader, TableWrap } from "@/components/ui";
 import { VerificationBadge } from "@/components/verification-badge";
 import { can, requireContext, requirePermission } from "@/server/auth";
-import { isDepot } from "@/lib/depot";
 import { reportPeriod } from "@/server/period";
 import { pageOf, readParams, totalPages, type SearchParams } from "@/server/params";
 import { voucherPermission } from "@/server/voucher-permissions";
@@ -44,10 +43,6 @@ export default async function VoucherListPage({ params, searchParams }: { params
     });
     if (d?.voucherId) {
       redirect(`/vouchers/v/${d.voucherId}`);
-    }
-    // Safe fallback: redirect to deliveries if depot, else dashboard
-    if (isDepot(ctx.business.businessType)) {
-      redirect("/depot/deliveries");
     }
     redirect("/dashboard");
   }

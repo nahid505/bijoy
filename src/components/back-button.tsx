@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { useT } from "@/components/lang";
 
 /**
@@ -18,9 +19,8 @@ function getFallbackUrl(pathname: string): string {
   if (pathname.startsWith("/depot/payments")) return "/depot/payments";
   if (pathname.startsWith("/depot/stock-in")) return "/depot/stock-in";
   if (pathname.startsWith("/depot/stock-adjust")) return "/depot/stock-adjust";
-  if (pathname.startsWith("/depot/commission")) return "/depot/deliveries";
-  if (pathname.startsWith("/depot")) return "/depot/deliveries";
-  if (pathname.startsWith("/vouchers")) return "/depot/deliveries";
+  // a voucher can be a sale, purchase, receipt… of any business: no single list is right for it
+  if (pathname.startsWith("/vouchers") || pathname.startsWith("/depot")) return "/dashboard";
 
   // Generic parent segment fallback: e.g. /customers/new -> /customers
   const segments = pathname.split("/").filter(Boolean);
@@ -28,6 +28,18 @@ function getFallbackUrl(pathname: string): string {
     return "/" + segments.slice(0, -1).join("/");
   }
   return "/dashboard";
+}
+
+// pages opened inside the app since the last full load (for browsers without the Navigation API)
+let lastPath = "";
+let pagesSeen = 0;
+
+/** True when the previous history entry is a page of this app, so "back" returns to where the user came from. */
+function hasInAppHistory(): boolean {
+  const nav = (window as Window & { navigation?: { canGoBack: boolean } }).navigation;
+  if (nav) return nav.canGoBack; // counts only this site's entries
+  if (window.history.length <= 1) return false;
+  return pagesSeen > 1 || document.referrer.startsWith(window.location.origin + "/");
 }
 
 /**
@@ -52,12 +64,8 @@ export function BackButton({
         router.push(fallbackHref);
         return;
       }
-      // If external referrer, don't leave the app to an external site
-      if (document.referrer && !document.referrer.startsWith(window.location.origin)) {
-        router.push(getFallbackUrl(pathname));
-        return;
-      }
-      if (window.history.length > 1) {
+      // never leave the app: go back only to a page of ours, else to the fallback
+      if (hasInAppHistory()) {
         router.back();
       } else {
         router.push(getFallbackUrl(pathname));
@@ -97,6 +105,13 @@ export function BackButton({
  */
 export function TopBackBar() {
   const pathname = usePathname();
+
+  useEffect(() => {
+    if (pathname && pathname !== lastPath) {
+      lastPath = pathname;
+      pagesSeen += 1;
+    }
+  }, [pathname]);
 
   // Do not show back button on dashboard or root page
   if (!pathname || pathname === "/dashboard" || pathname === "/") {
