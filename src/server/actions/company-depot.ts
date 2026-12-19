@@ -118,27 +118,24 @@ async function save(kind: Kind, id: string | null, fd: FormData): Promise<Done> 
 }
 
 const bulkExpenseSchema = z.object({
-  date: common.date,
-  method: common.method,
-  bankAccountId: common.bankAccountId,
   rows: z
-    .array(z.object({ category: expenseSchema.shape.category, amount: common.amount, note: text(500) }))
+    .array(z.object({ date: common.date, method: common.method, bankAccountId: common.bankAccountId, category: expenseSchema.shape.category, amount: common.amount, note: text(500) }))
     .min(1, "অন্তত একটি খরচ লিখুন")
     .max(MAX_BULK_EXPENSES, "একবারে এতগুলো খরচ সংরক্ষণ করা যায় না"),
 });
 
-/** Several expenses of one day and payment method: each is its own entry and voucher, all saved together or none. */
+/** Several expenses (each with its own day / payment method): each is its own entry and voucher, all saved together or none. */
 async function saveExpenses(raw: unknown): Promise<Done> {
   const ctx = await access("entry");
   const input = bulkExpenseSchema.parse(raw);
-  const settle = await settleFor(ctx, input.method, input.bankAccountId);
+  const settles = await Promise.all(input.rows.map((r) => settleFor(ctx, r.method, r.bankAccountId)));
   const ledger = { businessId: ctx.business.id, userId: ctx.user.id };
   const meta = { businessId: ctx.business.id, createdById: ctx.user.id, createdByName: who(ctx) };
   const ids = await prisma.$transaction(
     async (tx) => {
       const made: string[] = [];
-      for (const r of input.rows) {
-        const row = await tx.companyDepotExpense.create({ data: { date: entryDate(input.date)!, method: input.method, ...settle, category: r.category, amount: r.amount, note: r.note, ...meta } as never });
+      for (const [i, r] of input.rows.entries()) {
+        const row = await tx.companyDepotExpense.create({ data: { date: entryDate(r.date)!, method: r.method, ...settles[i], category: r.category, amount: r.amount, note: r.note, ...meta } as never });
         await postEntry(tx, ledger, "expense", postable(row as unknown as Row));
         made.push(row.id);
       }
@@ -147,8 +144,8 @@ async function saveExpenses(raw: unknown): Promise<Done> {
     TX_OPTIONS,
   );
   for (const [i, r] of input.rows.entries())
-    await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "CREATE", entity: entity("expense"), entityId: ids[i], details: { amount: r.amount, date: input.date, category: r.category } });
-  return { message: "ব্যয় এন্ট্রি সংরক্ষিত হয়েছে এবং মূল ক্যাশ/ব্যাংকের হিসাবে যোগ হয়েছে।" };
+    await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "CREATE", entity: entity("expense"), entityId: ids[i], details: { amount: r.amount, date: r.date, category: r.category } });
+  return { message: `${input.rows.length}টি ব্যয় এন্ট্রি সংরক্ষিত হয়েছে এবং মূল ক্যাশ/ব্যাংকের হিসাবে যোগ হয়েছে।` };
 }
 
 async function remove(kind: Kind, id: string): Promise<Done> {
@@ -185,7 +182,7 @@ export async function saveCompanyDepotExpenseAction(id: string | null, fd: FormD
   return done(await guard(() => save("expense", id, fd)));
 }
 /** Adds several expense entries at once (company_depot:entry). */
-export async function saveCompanyDepotExpensesAction(input: { date: string; method: string; bankAccountId?: string; rows: { category: string; amount: string; note: string }[] }): Promise<CompanyDepotResult> {
+export async function saveCompanyDepotExpensesAction(input: { rows: { date: string; method: string; bankAccountId?: string; category: string; amount: string; note: string }[] }): Promise<CompanyDepotResult> {
   return done(await guard(() => saveExpenses(input)));
 }
 export async function deleteCompanyDepotExpenseAction(id: string): Promise<CompanyDepotResult> {

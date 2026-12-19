@@ -32,25 +32,27 @@ export interface EntryInitial {
 
 const ctrl = "input w-full min-w-0";
 
-interface ExpenseLine {
+interface QueueItem {
   key: number;
+  date: string;
+  method: string;
+  bankAccountId: string;
   category: string;
   amount: string;
   note: string;
+  checked: boolean;
 }
-const newLine = (key: number): ExpenseLine => ({ key, category: EXPENSE_CATEGORIES[0].key, amount: "", note: "" });
 
 export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initial?: EntryInitial; onClose: () => void }) {
   const router = useRouter();
   const isCommission = kind === "commission";
   const [date, setDate] = useState(initial?.day ?? toDateInput());
   const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
-  // adding expenses: any number of rows saved together; a commission or an edit is one entry
+  // adding expenses: entries pile up in a list and are saved together; a commission or an edit is one entry
   const bulk = !isCommission && !initial;
-  const [lines, setLines] = useState<ExpenseLine[]>([newLine(0)]);
-  const total = lines.reduce((s, l) => s + (Number(l.amount) || 0), 0);
-  const setLine = (key: number, patch: Partial<ExpenseLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const addLine = () => setLines((ls) => [...ls, newLine(Math.max(...ls.map((l) => l.key)) + 1)]);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [nextKey, setNextKey] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
   const [method, setMethod] = useState(initial?.method ?? "CASH");
   const [bankAccountId, setBankAccountId] = useState(initial?.bankAccountId ?? "");
   const [banks, setBanks] = useState<{ id: string; name: string }[] | null>(null);
@@ -70,23 +72,69 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
     }).catch(() => setBanks([]));
   }, []);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  const queued = queue.length > 0;
+  const picked = queue.filter((q) => q.checked);
+  const pickedTotal = picked.reduce((s, q) => s + (Number(q.amount) || 0), 0);
+  const bankName = (id: string) => banks?.find((b) => b.id === id)?.name ?? "ব্যাংক";
+  const current = (): QueueItem => ({ key: nextKey, date, method, bankAccountId: method === "BANK" ? bankAccountId : "", category, amount, note, checked: true });
+
+  /** The entry being typed goes into the list; the date, payment method and category stay for the next one. */
+  function addToQueue() {
+    setErr(null);
+    setNotice(null);
+    if (!(Number(amount) > 0)) return setErr("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    if (method === "BANK" && !bankAccountId) return setErr("ব্যাংক হিসাব বাছাই করুন।");
+    setQueue((q) => [...q, current()]);
+    setNextKey((k) => k + 1);
+    setAmount("");
+    setNote("");
+  }
+
+  /** Edit = the row goes back into the form (an entry already being typed is put in the list first, not lost). */
+  function editQueued(item: QueueItem) {
+    setErr(null);
+    setQueue((q) => {
+      const rest = q.filter((x) => x.key !== item.key);
+      return Number(amount) > 0 ? [...rest, current()] : rest;
+    });
+    if (Number(amount) > 0) setNextKey((k) => k + 1);
+    setDate(item.date);
+    setMethod(item.method);
+    if (item.bankAccountId) setBankAccountId(item.bankAccountId);
+    setCategory(item.category);
+    setAmount(item.amount);
+    setNote(item.note);
+  }
+
+  async function saveSelected() {
     if (busy) return;
     setErr(null);
-    if (bulk) {
-      const bad = lines.findIndex((l) => !(Number(l.amount) > 0));
-      if (bad >= 0) return setErr(`${toBn(bad + 1)} নং খরচের টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।`);
-    } else if (!(Number(amount) > 0)) return setErr("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    setNotice(null);
+    if (Number(amount) > 0) return setErr("ফর্মে লেখা ব্যয়টি এখনো তালিকায় যোগ হয়নি। আগে \"+ তালিকায় যোগ করুন\" চাপুন।");
+    if (picked.length === 0) return setErr("সংরক্ষণের জন্য অন্তত একটি এন্ট্রি চেক করুন।");
     setBusy(true);
     try {
-      if (bulk) {
-        const r = await saveCompanyDepotExpensesAction({ date, method, bankAccountId: method === "BANK" ? bankAccountId : "", rows: lines.map(({ category, amount, note }) => ({ category, amount, note })) });
-        if (!r.ok) return setErr(r.message);
-        router.refresh();
-        onClose();
-        return;
-      }
+      const r = await saveCompanyDepotExpensesAction({ rows: picked.map(({ date, method, bankAccountId, category, amount, note }) => ({ date, method, bankAccountId, category, amount, note })) });
+      if (!r.ok) return setErr(r.message); // all or nothing: nothing was saved, the list is as it was
+      router.refresh();
+      const left = queue.filter((q) => !q.checked);
+      if (left.length === 0) return onClose();
+      setQueue(left); // the unchecked ones stay for later
+      setNotice(r.message);
+    } catch {
+      setErr("সংরক্ষণ করা যায়নি, ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || queued) return; // with a list the entries are saved from the list
+    setErr(null);
+    if (!(Number(amount) > 0)) return setErr("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
+    setBusy(true);
+    try {
       const fd = new FormData();
       fd.set("date", date);
       fd.set("amount", amount);
@@ -124,8 +172,9 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 text-sm sm:px-6 sm:text-base">
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">{isCommission ? "সংরক্ষণ করলেই এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংকে যোগ হবে।" : "সংরক্ষণ করলেই এই টাকা মূল ব্যবসার ক্যাশ/ব্যাংক থেকে কমবে।"} যাচাই/অনুমোদন মূল হিসাবের নিজস্ব অনুমোদন কিউ থেকে হবে।</p>
           {err && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">⚠️ {err}</div>}
+          {notice && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">✅ {notice} বাকি এন্ট্রিগুলো তালিকায় আছে।</div>}
 
-          {!isCommission && !bulk && (
+          {!isCommission && (
             <div>
               <label className="mb-1 block font-semibold text-ink-700">খরচের খাত *</label>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -149,12 +198,10 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
               <label className="mb-1 block font-semibold text-ink-700">তারিখ *</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={ctrl} required />
             </div>
-            {!bulk && (
-              <div className="min-w-0">
-                <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
-                <MoneyInput value={amount} onValueChange={setAmount} required className={`${ctrl} text-lg font-bold ${tone.amt}`} placeholder="০" />
-              </div>
-            )}
+            <div className="min-w-0">
+              <label className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</label>
+              <MoneyInput value={amount} onValueChange={setAmount} required={!queued} className={`${ctrl} text-lg font-bold ${tone.amt}`} placeholder="০" />
+            </div>
           </div>
 
           <div>
@@ -194,62 +241,76 @@ export function EntryModal({ kind, initial, onClose }: { kind: EntryKind; initia
             </div>
           )}
 
-          {!bulk && (
-            <div>
-              <label className="mb-1 block font-semibold text-ink-700">নোট</label>
-              <input value={note} onChange={(e) => setNote(e.target.value)} className={ctrl} maxLength={500} placeholder={isCommission ? "অতিরিক্ত কিছু লেখার থাকলে" : "যেমন: ট্রাকের ডিজেল, ড্রাইভারের ট্রিপ ভাতা"} />
-            </div>
-          )}
+          <div>
+            <label className="mb-1 block font-semibold text-ink-700">নোট</label>
+            <input value={note} onChange={(e) => setNote(e.target.value)} className={ctrl} maxLength={500} placeholder={isCommission ? "অতিরিক্ত কিছু লেখার থাকলে" : "যেমন: ট্রাকের ডিজেল, ড্রাইভারের ট্রিপ ভাতা"} />
+          </div>
 
           {bulk && (
-            <div className="space-y-3">
-              {lines.map((l, i) => (
-                <fieldset key={l.key} className="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-base font-bold text-rose-900">খরচ {toBn(i + 1)}</span>
-                    {lines.length > 1 && (
-                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} disabled={busy} className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-sm font-bold text-red-700 hover:bg-red-50" aria-label={`খরচ ${toBn(i + 1)} মুছুন`}>
-                        🗑️ মুছুন
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="block min-w-0">
-                      <span className="mb-1 block font-semibold text-ink-700">খরচের খাত *</span>
-                      <select value={l.category} onChange={(e) => setLine(l.key, { category: e.target.value })} className={`${ctrl} text-base font-bold`}>
-                        {EXPENSE_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.icon} {c.label}</option>)}
-                      </select>
-                    </label>
-                    <label className="block min-w-0">
-                      <span className="mb-1 block font-semibold text-ink-700">টাকার পরিমাণ (৳) *</span>
-                      <MoneyInput value={l.amount} onValueChange={(v) => setLine(l.key, { amount: v })} required autoFocus={i > 0 && i === lines.length - 1} className={`${ctrl} text-lg font-bold ${tone.amt}`} placeholder="০" />
-                    </label>
-                    <label className="block min-w-0 sm:col-span-2">
-                      <span className="mb-1 block font-semibold text-ink-700">নোট</span>
-                      <input value={l.note} onChange={(e) => setLine(l.key, { note: e.target.value })} className={ctrl} maxLength={500} placeholder={EXPENSE_CATEGORIES.find((c) => c.key === l.category)?.hint} />
-                    </label>
-                  </div>
-                </fieldset>
-              ))}
-              <button type="button" onClick={addLine} disabled={busy || lines.length >= MAX_BULK_EXPENSES} className="w-full rounded-xl border-2 border-dashed border-rose-300 px-4 py-3 text-base font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-50">
-                + আরেকটি খরচ যোগ করুন
-              </button>
+            <button type="button" onClick={addToQueue} disabled={busy || queue.length >= MAX_BULK_EXPENSES} className="w-full rounded-xl border-2 border-dashed border-rose-300 px-4 py-3 text-base font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-50">
+              + তালিকায় যোগ করুন
+            </button>
+          )}
+
+          {bulk && queued && (
+            <div className="overflow-hidden rounded-xl border border-rose-200">
+              <div className="flex items-center justify-between bg-rose-50 px-3 py-2">
+                <span className="text-base font-bold text-rose-900">📋 জমা হওয়া তালিকা ({toBn(queue.length)}টি)</span>
+                <label className="flex items-center gap-1.5 text-sm font-semibold text-ink-700">
+                  <input type="checkbox" checked={queue.every((q) => q.checked)} onChange={(e) => setQueue((qs) => qs.map((q) => ({ ...q, checked: e.target.checked })))} className="h-4 w-4" />
+                  সব বাছাই
+                </label>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[34rem] text-sm">
+                  <thead>
+                    <tr className="border-b border-rose-100 bg-white text-left font-bold text-slate-600">
+                      <th className="w-9 px-2 py-1.5" />
+                      <th className="px-2 py-1.5">তারিখ</th>
+                      <th className="px-2 py-1.5">মাধ্যম</th>
+                      <th className="px-2 py-1.5">খরচের খাত</th>
+                      <th className="px-2 py-1.5 text-right">পরিমাণ</th>
+                      <th className="px-2 py-1.5">নোট</th>
+                      <th className="px-2 py-1.5 text-center">একশন</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-rose-50">
+                    {queue.map((q) => (
+                      <tr key={q.key} className={q.checked ? "" : "opacity-50"}>
+                        <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={q.checked} onChange={(e) => setQueue((qs) => qs.map((x) => (x.key === q.key ? { ...x, checked: e.target.checked } : x)))} className="h-4 w-4" aria-label="সংরক্ষণের জন্য বাছাই" /></td>
+                        <td className="whitespace-nowrap px-2 py-1.5">{q.date}</td>
+                        <td className="px-2 py-1.5">{q.method === "BANK" ? `🏦 ${bankName(q.bankAccountId)}` : "💵 ক্যাশ"}</td>
+                        <td className="px-2 py-1.5 font-semibold">{EXPENSE_CATEGORIES.find((c) => c.key === q.category)?.label ?? q.category}</td>
+                        <td className="px-2 py-1.5 text-right font-bold text-rose-800">{formatMoney(Number(q.amount))}</td>
+                        <td className="px-2 py-1.5 text-slate-600">{q.note || "—"}</td>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-center">
+                          <button type="button" onClick={() => editQueued(q)} className="rounded-md border border-rule px-2 py-1 text-xs font-bold text-ink-700 hover:bg-ink-50">✏️ এডিট</button>{" "}
+                          <button type="button" onClick={() => setQueue((qs) => qs.filter((x) => x.key !== q.key))} className="rounded-md border border-red-200 px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50">🗑️ মুছুন</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-rose-200 bg-rose-50 px-3 py-2.5" aria-live="polite">
+                <span className="text-base font-bold text-rose-900">বাছাই করা {toBn(picked.length)}টি এন্ট্রি</span>
+                <span className="text-2xl font-extrabold text-rose-800">{formatMoney(pickedTotal)}</span>
+              </div>
             </div>
           )}
         </div>
 
-        {bulk && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-rule bg-rose-50 px-4 py-3 sm:px-6" aria-live="polite">
-            <span className="text-base font-bold text-rose-900">মোট খরচ ({toBn(lines.length)}টি)</span>
-            <span className="text-2xl font-extrabold text-rose-800">{formatMoney(total)}</span>
-          </div>
-        )}
-
         <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-4 py-3 sm:px-6">
           <button type="button" onClick={onClose} className="btn-outline" disabled={busy}>বাতিল</button>
-          <button type="submit" disabled={busy} className={`rounded-lg px-5 py-2.5 text-sm font-bold text-white shadow-xs disabled:opacity-50 ${tone.btn}`}>
-            {busy ? "সংরক্ষণ হচ্ছে…" : initial ? "সংশোধন সংরক্ষণ করুন" : "সংরক্ষণ করুন"}
-          </button>
+          {queued ? (
+            <button type="button" onClick={saveSelected} disabled={busy || picked.length === 0} className={`rounded-lg px-5 py-2.5 text-sm font-bold text-white shadow-xs disabled:opacity-50 ${tone.btn}`}>
+              {busy ? "সংরক্ষণ হচ্ছে…" : `নির্বাচিতগুলো সংরক্ষণ করুন (${toBn(picked.length)}টি)`}
+            </button>
+          ) : (
+            <button type="submit" disabled={busy} className={`rounded-lg px-5 py-2.5 text-sm font-bold text-white shadow-xs disabled:opacity-50 ${tone.btn}`}>
+              {busy ? "সংরক্ষণ হচ্ছে…" : initial ? "সংশোধন সংরক্ষণ করুন" : "সংরক্ষণ করুন"}
+            </button>
+          )}
         </div>
       </form>
     </div>
