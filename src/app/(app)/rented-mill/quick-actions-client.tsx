@@ -1028,6 +1028,10 @@ export function QuickActionsClient({
             setActiveModal(null);
             router.refresh();
           }}
+          onPartial={(m) => {
+            setSuccessMsg(m);
+            router.refresh();
+          }}
         />
       )}
 

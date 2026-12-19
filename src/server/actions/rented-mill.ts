@@ -868,6 +868,27 @@ export async function createRentedMillExpenseAction(formData: FormData) {
   }
 }
 
+export type ExpenseBatchItem = { category: string; date: string; amount: string; paidTo: string; description: string };
+
+/** Saves several expenses one by one: a row that fails is reported on its own and the others are still saved. */
+export async function createRentedMillExpensesBatchAction(items: ExpenseBatchItem[]) {
+  if (!Array.isArray(items) || items.length === 0) return { ok: false as const, message: "সংরক্ষণের জন্য কোনো এন্ট্রি নেই।", results: [] };
+  if (items.length > 50) return { ok: false as const, message: "একবারে সর্বোচ্চ ৫০টি এন্ট্রি সংরক্ষণ করা যায়।", results: [] };
+  const results: { ok: boolean; message: string }[] = [];
+  for (const it of items) {
+    const fd = new FormData();
+    fd.set("category", String(it.category ?? ""));
+    fd.set("date", String(it.date ?? ""));
+    fd.set("amount", String(it.amount ?? ""));
+    fd.set("paidTo", String(it.paidTo ?? ""));
+    fd.set("description", String(it.description ?? ""));
+    const r = await createRentedMillExpenseAction(fd);
+    results.push({ ok: r.ok, message: r.message });
+  }
+  const saved = results.filter((r) => r.ok).length;
+  return { ok: saved === results.length, message: saved === results.length ? `${saved}টি খরচ এন্ট্রি সংরক্ষিত হয়েছে।` : `${saved}টি সংরক্ষিত হয়েছে, ${results.length - saved}টিতে সমস্যা আছে।`, results };
+}
+
 export async function updateRentedMillExpenseAction(expenseId: string, formData: FormData) {
   try {
     const expense = await prisma.rentedMillExpense.findUnique({
