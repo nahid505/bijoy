@@ -15,6 +15,7 @@ import { isDepot } from "@/lib/depot";
 import { assertEntryDate, originalEntryDate } from "../entry-date";
 import { smsForCancelledInvoice, smsForVoucher } from "../sms/events";
 import { deleteVoucher, saveCashVoucher, saveJournalVoucher, saveStockJournal, saveTradeVoucher, voucherSnapshot } from "../services/voucher";
+import { APPROVED_PRODUCTION_MESSAGE, isProductionLockedFor } from "../production-lock";
 import { assertPartiesAllowed, assertVoucherAllowed } from "../party-scope";
 
 type EditableType = Exclude<VoucherTypeKey, "OPENING">;
@@ -211,6 +212,7 @@ export async function deleteVoucherAction(id: string, _prev: ActionState, _fd: F
       },
     });
     if (!v || v.type === "OPENING") throw new UserError("ভাউচার পাওয়া যায়নি");
+    if (isProductionLockedFor(v, base)) throw new ForbiddenError(APPROVED_PRODUCTION_MESSAGE);
     if (v.verificationStatus !== "UNVERIFIED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
       throw new UserError(
         v.verificationStatus === "VERIFIED"

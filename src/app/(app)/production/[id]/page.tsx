@@ -11,6 +11,7 @@ import { PageHeader, PrintHeader } from "@/components/ui";
 import { can, requirePermission } from "@/server/auth";
 import { getT } from "@/server/i18n";
 import { loadProduction } from "@/server/services/production";
+import { isProductionLockedFor } from "@/server/production-lock";
 import { bagUnits, lineBags, millOutputKind, millingProfitAnalysis, toKg, type MillOutputKind } from "@/server/services/rice-mill";
 import { RICE_MILL_ACCESS } from "@/lib/rice-mill";
 import { isPackagingInput, packagingProductIds } from "@/server/services/packaging-lines";
@@ -36,6 +37,8 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
     packagingProductIds(ctx.business.id),
   ]);
   if (!v) notFound();
+  const approved = v.verificationStatus === "VERIFIED";
+  const locked = isProductionLockedFor(v, ctx);
   const t = await getT();
   const cur = ctx.business.currencySymbol;
   const mill = businessModules(ctx.business.businessTypes).has("RICE_MILL");
@@ -101,13 +104,18 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
       <div className="no-print">
         <PageHeader
           title={`${t("উৎপাদন ব্যাচ")}: ${v.voucherNo}`}
-          description={v.productionRun?.recipe ? `${t("রেসিপি")}: ${v.productionRun.recipe.name}` : t("রেসিপি ছাড়া (হাতে লেখা)")}
+          description={
+            <>
+              {v.productionRun?.recipe ? `${t("রেসিপি")}: ${v.productionRun.recipe.name}` : t("রেসিপি ছাড়া (হাতে লেখা)")}
+              {approved && <span className="ml-2 align-middle"><span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">🔒 অনুমোদিত ও লক করা</span></span>}
+            </>
+          }
           crumbs={[{ label: mill ? "মিলিং ও প্রসেসিং" : "উৎপাদন", href: "/production" }, { label: v.voucherNo }]}
           actions={
             <>
               <PrintButton label="প্রিন্ট চালান" />
               <Link prefetch={false} href={`/vouchers/v/${v.id}`} className="btn-secondary">{t("হিসাবের এন্ট্রি")}</Link>
-              {can(ctx, RICE_MILL_ACCESS.milling) && <Link prefetch={false} href={`/production/${v.id}/edit`} className="btn-secondary">{t("সম্পাদনা")}</Link>}
+              {can(ctx, RICE_MILL_ACCESS.milling) && !locked && <Link prefetch={false} href={`/production/${v.id}/edit`} className="btn-secondary">{t("সম্পাদনা")}</Link>}
             </>
           }
         />

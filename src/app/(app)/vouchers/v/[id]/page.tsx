@@ -13,6 +13,7 @@ import { can, requireContext } from "@/server/auth";
 import { batchesOfItem, loadVoucher } from "@/server/voucher-detail";
 import { voucherAccess, voucherPermission } from "@/server/voucher-permissions";
 import { deleteVoucherAction } from "@/server/actions/vouchers";
+import { isProductionLockedFor } from "@/server/production-lock";
 import { isPayrollVoucher } from "@/server/services/voucher";
 import { DEPOT_ACCESS } from "@/lib/depot";
 import { canSeeVoucher } from "@/server/party-scope";
@@ -83,6 +84,7 @@ export default async function VoucherDetailPage({ params }: { params: Promise<{ 
   const isVerified = (v.verificationStatus ?? "UNVERIFIED") === "VERIFIED";
   const isRejected = (v.verificationStatus ?? "UNVERIFIED") === "REJECTED";
   const isLocked = (isVerified || isRejected) && !canUnverify && !canVerify;
+  const productionLocked = isProductionLockedFor(v, ctx); // approved production: owner / super admin only
   // payroll vouchers are changed from the payroll module only
   const payrollHref = !payroll ? null : v.sourceKey!.startsWith("payroll:run:") ? `/payroll/runs/${v.sourceKey!.slice("payroll:run:".length)}` : v.sourceKey!.startsWith("payroll:advance:") ? "/payroll/advances" : "/payroll/payments";
   const hasBatches = v.items.some((i) => i.batchNo || i.stockMovements.length > 0);
@@ -211,8 +213,8 @@ export default async function VoucherDetailPage({ params }: { params: Promise<{ 
               </span>
             ) : (
               <>
-                {!v.depotDelivery && editable && (can(ctx, voucherAccess(v.type, "edit", ctx.business.businessType, v.book)) || (isExpenseVoucher && can(ctx, "expense:edit"))) && <Link prefetch={false} href={v.type === "PRODUCTION" ? `/production/${v.id}/edit` : v.paddyPurchase ? `/purchases/paddy/${v.id}/edit` : `/vouchers/v/${v.id}/edit`} className="btn-secondary">{t("সম্পাদনা")}</Link>}
-                {editable && (can(ctx, voucherAccess(v.type, "delete", ctx.business.businessType, v.book)) || (isExpenseVoucher && can(ctx, "expense:delete"))) && (
+                {!v.depotDelivery && editable && !productionLocked && (can(ctx, voucherAccess(v.type, "edit", ctx.business.businessType, v.book)) || (isExpenseVoucher && can(ctx, "expense:edit"))) && <Link prefetch={false} href={v.type === "PRODUCTION" ? `/production/${v.id}/edit` : v.paddyPurchase ? `/purchases/paddy/${v.id}/edit` : `/vouchers/v/${v.id}/edit`} className="btn-secondary">{t("সম্পাদনা")}</Link>}
+                {editable && !productionLocked && (can(ctx, voucherAccess(v.type, "delete", ctx.business.businessType, v.book)) || (isExpenseVoucher && can(ctx, "expense:delete"))) && (
                   <ActionButton action={deleteVoucherAction.bind(null, v.id)} label={t("মুছুন")} className="btn-danger" confirmText={t("ভাউচারটি মুছে ফেললে সংশ্লিষ্ট সব জার্নাল এন্ট্রি ও স্টক মুভমেন্ট বাতিল হবে। নিশ্চিত?")} />
                 )}
               </>

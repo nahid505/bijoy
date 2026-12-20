@@ -132,7 +132,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: S
                   const main = num(ins[0]?.baseQuantity ?? 0);
                   return (
                     <tr key={v.id}>
-                      <td><Link prefetch={false} href={`/production/${v.id}`} className="font-semibold text-brand-700 hover:underline">{v.voucherNo}</Link><span className="block text-xs text-slate-500">{formatDate(v.date)}</span></td>
+                      <td><Link prefetch={false} href={`/production/${v.id}`} className="font-semibold text-brand-700 hover:underline">{v.voucherNo}</Link><span className="block text-xs text-slate-500">{formatDate(v.date)}</span>{v.verificationStatus === "VERIFIED" && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">🔒 অনুমোদিত ও লক করা</span>}</td>
                       <td className="text-sm font-semibold">{godownOf(v)}</td>
                       <td className="text-sm">{v.productionRun?.recipe?.name ?? "—"}</td>
                       <td className="text-sm font-semibold break-words">{v.reference?.trim() || "-"}</td>
