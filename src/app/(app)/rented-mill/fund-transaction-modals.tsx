@@ -734,7 +734,7 @@ export function FundTransactionRowActions({
   }
   const canEditOrDelete =
     role === "SUPER_ADMIN" || (role === "ACCOUNTANT" && transaction.status === "PENDING");
-  if (!canEditOrDelete) {
+  if (!canEditOrDelete && transaction.status !== "APPROVED") {
     return null;
   }
 
@@ -758,6 +758,7 @@ export function FundTransactionRowActions({
       <EditDeleteActions
         role={role}
         status={transaction.status}
+        unlock={{ type: "FUND_TRANSACTION", id: transaction.id }}
         onEdit={() => setIsEditing(true)}
         onDelete={handleDelete}
         isDeleting={isDeleting}

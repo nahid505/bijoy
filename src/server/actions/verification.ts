@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { assertPermission } from "../auth";
+import { assertPermission, ForbiddenError } from "../auth";
+import { canUnlock, UNLOCK_DENIED_MESSAGE } from "@/lib/entry-lock";
 import { hasPermission } from "@/lib/permissions";
 import { audit } from "../audit";
 import { guard, UserError, type ActionState } from "../action-utils";
@@ -57,6 +58,7 @@ export async function verifyVoucherAction(input: {
       },
     });
     if (!v) throw new UserError("ভাউচার পাওয়া যায়নি");
+    if (v.verificationStatus === "VERIFIED" && status !== "VERIFIED" && !canUnlock(ctx)) throw new ForbiddenError(UNLOCK_DENIED_MESSAGE);
 
     const isDepot = v.type === "DEPOT_DELIVERY" || Boolean(v.depotDelivery);
     const isExpense = v.type === "PAYMENT" || v.sourceKey?.startsWith("depot-expense:") || v.entries?.some((e) => e.account.nature === "EXPENSE");
@@ -188,6 +190,7 @@ export async function bulkVerifyVouchersAction(input: {
       select: { id: true, voucherNo: true, verificationStatus: true },
     });
     if (vouchers.length === 0) throw new UserError("নির্বাচিত ভাউচার পাওয়া যায়নি");
+    if (status !== "VERIFIED" && !canUnlock(ctx) && vouchers.some((v) => v.verificationStatus === "VERIFIED")) throw new ForbiddenError(UNLOCK_DENIED_MESSAGE);
 
     const vIds = vouchers.map((v) => v.id);
     const touchesStock = status === "REJECTED" || vouchers.some((v) => v.verificationStatus === "REJECTED");
@@ -280,6 +283,8 @@ export async function verifyAttendanceAction(input: {
         id,
       };
     }
+
+    if (status !== "VERIFIED" && !canUnlock(ctx) && (await prisma.attendance.count({ where: { ...whereClause, verificationStatus: "VERIFIED" } }))) throw new ForbiddenError(UNLOCK_DENIED_MESSAGE);
 
     const now = new Date();
     const updateResult = await prisma.attendance.updateMany({
@@ -375,6 +380,8 @@ export async function bulkVerifyAttendanceAction(input: {
     if (orConditions.length === 0) {
       throw new UserError("কোনো বৈধ হাজিরার রেকর্ড নির্বাচন করা হয়নি");
     }
+
+    if (status !== "VERIFIED" && !canUnlock(ctx) && (await prisma.attendance.count({ where: { businessId: ctx.business.id, OR: orConditions, verificationStatus: "VERIFIED" } }))) throw new ForbiddenError(UNLOCK_DENIED_MESSAGE);
 
     const now = new Date();
     const updateResult = await prisma.attendance.updateMany({

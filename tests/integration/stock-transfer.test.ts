@@ -10,6 +10,8 @@ import {
   deleteStockTransfer,
   listStockTransfers,
   getStockTransferForPrint,
+  updateStockTransfer,
+  setStockTransferApproval,
 } from "@/server/services/stock-transfer";
 
 const run = process.env.TEST_DATABASE_URL || process.env.TEST_MYSQL_URL ? describe : describe.skip;
@@ -146,5 +148,37 @@ run("Warehouse Stock Transfer Integration Tests", () => {
 
     expect(stockWh1Restored).toBe(100);
     expect(stockWh2Restored).toBe(0);
+  });
+
+  it("editing a transfer replaces its stock effect instead of adding to it", async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const make = (from: string, to: string, quantity: number) => stockTransferSchema.parse({ date: day, fromWarehouseId: from, toWarehouseId: to, items: [{ productId, quantity }] });
+    const stocks = async () => [await warehouseStock(prisma as never, productId, wh1Id), await warehouseStock(prisma as never, productId, wh2Id)];
+
+    const res = await createStockTransfer(ctx, make(wh1Id, wh2Id, 40));
+    const same = await updateStockTransfer(ctx, res.id, make(wh1Id, wh2Id, 25));
+    expect(same.transferNo).toBe(res.transferNo);
+    expect(await stocks()).toEqual([75, 25]);
+    await updateStockTransfer(ctx, res.id, make(wh2Id, wh1Id, 10)); // direction reversed
+    expect(await stocks()).toEqual([110, -10]);
+    expect(await prisma.stockMovement.count({ where: { businessId: ctx.businessId, transferId: res.id } })).toBe(2);
+    expect(Number((await prisma.product.findUniqueOrThrow({ where: { id: productId } })).stock)).toBe(100);
+
+    // a closed period blocks the edit and leaves the stock as it was
+    await prisma.business.update({ where: { id: ctx.businessId }, data: { lockDate: new Date(Date.now() + 86_400_000) } });
+    await expect(updateStockTransfer(ctx, res.id, make(wh1Id, wh2Id, 5))).rejects.toThrow();
+    await prisma.business.update({ where: { id: ctx.businessId }, data: { lockDate: null } });
+    expect(await stocks()).toEqual([110, -10]);
+
+    // approved: locked until the owner / super admin unlocks it
+    await setStockTransferApproval(ctx, res.id, true);
+    await expect(updateStockTransfer(ctx, res.id, make(wh1Id, wh2Id, 5))).rejects.toThrow("অনুমোদিত");
+    await expect(deleteStockTransfer(ctx, res.id)).rejects.toThrow("অনুমোদিত");
+    await setStockTransferApproval(ctx, res.id, false);
+    await updateStockTransfer(ctx, res.id, make(wh1Id, wh2Id, 5));
+    expect(await stocks()).toEqual([95, 5]);
+
+    await deleteStockTransfer(ctx, res.id);
+    expect(await stocks()).toEqual([100, 0]);
   });
 });

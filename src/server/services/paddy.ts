@@ -14,6 +14,7 @@ import { KG_PER_MON, paddyFigures, summarizePaddyLines, weighbridgeGross } from 
 import type { PaddyPurchaseInput, PaddyPurchaseItemInput } from "@/lib/validation";
 import { assertAccounts, nextVoucherNo, writeEntries, type Ctx, type Tx } from "./accounting";
 import { tradeVoucherTx, TX_OPTIONS } from "./voucher";
+import { assertUnlocked } from "../entry-lock";
 
 export type SavePaddyPurchaseInput = Omit<PaddyPurchaseInput, "items"> & { items?: PaddyPurchaseItemInput[] };
 
@@ -106,6 +107,7 @@ export async function savePaddyPurchase(ctx: Ctx, input: SavePaddyPurchaseInput,
 
   return prisma.$transaction(async (tx) => {
     if (editId && !(await tx.paddyPurchase.findFirst({ where: { voucherId: editId, businessId: ctx.businessId } }))) throw new UserError("ধান ক্রয়ের চালান পাওয়া যায়নি");
+    if (editId) assertUnlocked(await tx.voucher.findFirst({ where: { id: editId, businessId: ctx.businessId }, select: { verificationStatus: true } }));
 
     const uniqueProductIds = [...new Set(computedItems.map((it) => it.productId))];
     const products = await tx.product.findMany({ where: { id: { in: uniqueProductIds }, businessId: ctx.businessId }, include: { unit: true } });

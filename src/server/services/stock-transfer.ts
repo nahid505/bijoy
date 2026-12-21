@@ -4,12 +4,80 @@ import { round2, round3, round4 } from "@/lib/calc";
 import { formatQty } from "@/lib/format";
 import { UserError } from "@/lib/errors";
 import type { StockTransferInput } from "@/lib/validation";
-import { assertNotLocked, type Ctx } from "./accounting";
+import { assertNotLocked, type Ctx, type Tx } from "./accounting";
 import { lockProducts, warehouseStock } from "./inventory";
 import { revalueProducts } from "./posting";
 import { audit } from "../audit";
+import { assertUnlocked } from "../entry-lock";
 
 export const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
+
+/** The item lines of a transfer and, per line, stock out of the sender godown and into the receiver. */
+async function writeLines(tx: Tx, businessId: string, transferId: string, input: StockTransferInput, productMap: Map<string, { avgCost: unknown; purchasePrice: unknown }>) {
+  for (let i = 0; i < input.items.length; i++) {
+    const item = input.items[i];
+    const p = productMap.get(item.productId)!;
+    const unitCost = Number(p.avgCost) > 0 ? Number(p.avgCost) : Number(p.purchasePrice);
+    const qty = round3(item.quantity);
+
+    const transferItem = await tx.stockTransferItem.create({
+      data: {
+        transferId,
+        productId: item.productId,
+        quantity: qty,
+        unitCost: round4(unitCost),
+        batchNo: item.batchNo?.trim() || null,
+        lineNo: i + 1,
+      },
+    });
+
+    // Stock out from sender warehouse
+    await tx.stockMovement.create({
+      data: {
+        businessId: businessId,
+        productId: item.productId,
+        warehouseId: input.fromWarehouseId,
+        transferId,
+        transferItemId: transferItem.id,
+        type: "TRANSFER_OUT",
+        date: input.date,
+        quantityIn: 0,
+        quantityOut: qty,
+        unitCost: round4(unitCost),
+        value: round2(qty * unitCost),
+        batchNo: item.batchNo?.trim() || null,
+      },
+    });
+
+    // Stock in to destination warehouse
+    await tx.stockMovement.create({
+      data: {
+        businessId: businessId,
+        productId: item.productId,
+        warehouseId: input.toWarehouseId,
+        transferId,
+        transferItemId: transferItem.id,
+        type: "TRANSFER_IN",
+        date: input.date,
+        quantityIn: qty,
+        quantityOut: 0,
+        unitCost: round4(unitCost),
+        value: round2(qty * unitCost),
+        batchNo: item.batchNo?.trim() || null,
+      },
+    });
+  }
+}
+
+const APPROVED = "VERIFIED";
+
+/** Approve (lock) or unlock a transfer. The caller checks that the user is the owner / a super admin. */
+export async function setStockTransferApproval(ctx: Ctx, transferId: string, approved: boolean) {
+  const transfer = await prisma.stockTransfer.findFirst({ where: { id: transferId, businessId: ctx.businessId } });
+  if (!transfer) throw new UserError("মাল হস্তান্তরের রেকর্ড পাওয়া যায়নি");
+  await prisma.stockTransfer.update({ where: { id: transfer.id }, data: { status: approved ? APPROVED : "COMPLETED" } });
+  await audit({ businessId: ctx.businessId, userId: ctx.userId, action: "UPDATE", entity: "StockTransfer", entityId: transfer.id, details: { transferNo: transfer.transferNo, approved } });
+}
 
 export async function createStockTransfer(ctx: Ctx, input: StockTransferInput) {
   if (input.fromWarehouseId === input.toWarehouseId) {
@@ -76,60 +144,7 @@ export async function createStockTransfer(ctx: Ctx, input: StockTransferInput) {
       },
     });
 
-    // Create items and stock movements
-    for (let i = 0; i < input.items.length; i++) {
-      const item = input.items[i];
-      const p = productMap.get(item.productId)!;
-      const unitCost = Number(p.avgCost) > 0 ? Number(p.avgCost) : Number(p.purchasePrice);
-      const qty = round3(item.quantity);
-
-      const transferItem = await tx.stockTransferItem.create({
-        data: {
-          transferId: transfer.id,
-          productId: item.productId,
-          quantity: qty,
-          unitCost: round4(unitCost),
-          batchNo: item.batchNo?.trim() || null,
-          lineNo: i + 1,
-        },
-      });
-
-      // Stock out from sender warehouse
-      await tx.stockMovement.create({
-        data: {
-          businessId: ctx.businessId,
-          productId: item.productId,
-          warehouseId: input.fromWarehouseId,
-          transferId: transfer.id,
-          transferItemId: transferItem.id,
-          type: "TRANSFER_OUT",
-          date: input.date,
-          quantityIn: 0,
-          quantityOut: qty,
-          unitCost: round4(unitCost),
-          value: round2(qty * unitCost),
-          batchNo: item.batchNo?.trim() || null,
-        },
-      });
-
-      // Stock in to destination warehouse
-      await tx.stockMovement.create({
-        data: {
-          businessId: ctx.businessId,
-          productId: item.productId,
-          warehouseId: input.toWarehouseId,
-          transferId: transfer.id,
-          transferItemId: transferItem.id,
-          type: "TRANSFER_IN",
-          date: input.date,
-          quantityIn: qty,
-          quantityOut: 0,
-          unitCost: round4(unitCost),
-          value: round2(qty * unitCost),
-          batchNo: item.batchNo?.trim() || null,
-        },
-      });
-    }
+    await writeLines(tx, ctx.businessId, transfer.id, input, productMap);
 
     // Recalculate stock and ensure no negative stock across the whole timeline
     await revalueProducts(tx, ctx.businessId, productIds);
@@ -152,6 +167,68 @@ export async function createStockTransfer(ctx: Ctx, input: StockTransferInput) {
   }, TX_OPTIONS);
 }
 
+/**
+ * Edits a transfer in place (same TRF number): the old lines and their stock movements are removed and the new ones written in the
+ * same transaction, then every product touched before or after is replayed, so nothing is counted twice.
+ */
+export async function updateStockTransfer(ctx: Ctx, transferId: string, input: StockTransferInput) {
+  if (input.fromWarehouseId === input.toWarehouseId) {
+    throw new UserError("প্রেরক ও প্রাপক গুদাম একই হতে পারবে না");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const old = await tx.stockTransfer.findFirst({ where: { id: transferId, businessId: ctx.businessId }, include: { items: true } });
+    if (!old) throw new UserError("মাল হস্তান্তরের রেকর্ড পাওয়া যায়নি");
+    assertUnlocked(old);
+    // neither the old day nor the new one may be inside the closed period
+    await assertNotLocked(tx, ctx.businessId, old.date, input.date);
+
+    const [fromWh, toWh] = await Promise.all([
+      tx.warehouse.findFirst({ where: { id: input.fromWarehouseId, businessId: ctx.businessId } }),
+      tx.warehouse.findFirst({ where: { id: input.toWarehouseId, businessId: ctx.businessId } }),
+    ]);
+    if (!fromWh) throw new UserError("প্রেরক গুদামটি পাওয়া যায়নি");
+    if (!toWh) throw new UserError("প্রাপক গুদামটি পাওয়া যায়নি");
+
+    const newIds = [...new Set(input.items.map((i) => i.productId))];
+    const allIds = [...new Set([...old.items.map((i) => i.productId), ...newIds])];
+    await lockProducts(tx, allIds);
+    const products = await tx.product.findMany({ where: { id: { in: newIds }, businessId: ctx.businessId } });
+    if (products.length !== newIds.length) throw new UserError("নির্বাচিত পণ্য পাওয়া যায়নি");
+
+    await tx.stockMovement.deleteMany({ where: { businessId: ctx.businessId, transferId: old.id } });
+    await tx.stockTransferItem.deleteMany({ where: { transferId: old.id } });
+    await tx.stockTransfer.update({
+      where: { id: old.id },
+      data: {
+        date: input.date,
+        fromWarehouseId: input.fromWarehouseId,
+        toWarehouseId: input.toWarehouseId,
+        vehicleNo: input.vehicleNo?.trim() || null,
+        driverName: input.driverName?.trim() || null,
+        notes: input.notes?.trim() || null,
+      },
+    });
+    await writeLines(tx, ctx.businessId, old.id, input, new Map(products.map((p) => [p.id, p])));
+    await revalueProducts(tx, ctx.businessId, allIds);
+
+    await audit({
+      businessId: ctx.businessId,
+      userId: ctx.userId,
+      action: "UPDATE",
+      entity: "StockTransfer",
+      entityId: old.id,
+      details: {
+        transferNo: old.transferNo,
+        before: { date: old.date.toISOString(), fromWarehouseId: old.fromWarehouseId, toWarehouseId: old.toWarehouseId, items: old.items.map((i) => ({ productId: i.productId, quantity: Number(i.quantity) })) },
+        after: { date: input.date.toISOString(), fromWarehouseId: input.fromWarehouseId, toWarehouseId: input.toWarehouseId, items: input.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) },
+      },
+    });
+
+    return { id: old.id, transferNo: old.transferNo };
+  }, TX_OPTIONS);
+}
+
 export async function deleteStockTransfer(ctx: Ctx, transferId: string) {
   return prisma.$transaction(async (tx) => {
     const transfer = await tx.stockTransfer.findFirst({
@@ -160,6 +237,7 @@ export async function deleteStockTransfer(ctx: Ctx, transferId: string) {
     });
     if (!transfer) throw new UserError("মাল হস্তান্তরের রেকর্ড পাওয়া যায়নি");
 
+    assertUnlocked(transfer);
     await assertNotLocked(tx, ctx.businessId, transfer.date);
 
     const productIds = [...new Set(transfer.items.map((i) => i.productId))];

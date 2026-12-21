@@ -15,7 +15,7 @@ import { isDepot } from "@/lib/depot";
 import { assertEntryDate, originalEntryDate } from "../entry-date";
 import { smsForCancelledInvoice, smsForVoucher } from "../sms/events";
 import { deleteVoucher, saveCashVoucher, saveJournalVoucher, saveStockJournal, saveTradeVoucher, voucherSnapshot } from "../services/voucher";
-import { APPROVED_PRODUCTION_MESSAGE, isProductionLockedFor } from "../production-lock";
+import { assertUnlocked } from "../entry-lock";
 import { assertPartiesAllowed, assertVoucherAllowed } from "../party-scope";
 
 type EditableType = Exclude<VoucherTypeKey, "OPENING">;
@@ -49,12 +49,9 @@ async function saveVoucher(type: EditableType, id: string | null, fd: FormData, 
           },
         })
       : null;
-    if (existing && existing.verificationStatus !== "UNVERIFIED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
-      throw new UserError(
-        existing.verificationStatus === "VERIFIED"
-          ? "লেনদেনটি অনুমোদিত (Verified) ও লক করা — সম্পাদনা করতে ভেরিফিকেশন প্রত্যাহার বা অনুমোদনের প্রয়োজন"
-          : "লেনদেনটি প্রত্যাখ্যাত (Rejected) অবস্থায় লক করা — সম্পাদনা করতে ভেরিফিকেশন প্রত্যাহার বা অনুমোদনের প্রয়োজন"
-      );
+    assertUnlocked(existing);
+    if (existing && existing.verificationStatus === "REJECTED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
+      throw new UserError("লেনদেনটি প্রত্যাখ্যাত (Rejected) অবস্থায় লক করা — সম্পাদনা করতে ভেরিফিকেশন প্রত্যাহার বা অনুমোদনের প্রয়োজন");
     }
     const book: BookKey = existing?.book ?? newBook ?? "GENERAL";
 
@@ -212,13 +209,9 @@ export async function deleteVoucherAction(id: string, _prev: ActionState, _fd: F
       },
     });
     if (!v || v.type === "OPENING") throw new UserError("ভাউচার পাওয়া যায়নি");
-    if (isProductionLockedFor(v, base)) throw new ForbiddenError(APPROVED_PRODUCTION_MESSAGE);
-    if (v.verificationStatus !== "UNVERIFIED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
-      throw new UserError(
-        v.verificationStatus === "VERIFIED"
-          ? "লেনদেনটি অনুমোদিত (Verified) ও লক করা — ডিলিট করতে ভেরিফিকেশন প্রত্যাহার বা অনুমোদনের প্রয়োজন"
-          : "লেনদেনটি প্রত্যাখ্যাত (Rejected) অবস্থায় লক করা — ডিলিট করতে ভেরিফিকেশন প্রত্যাহার বা অনুমোদনের প্রয়োজন"
-      );
+    assertUnlocked(v);
+    if (v.verificationStatus === "REJECTED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
+      throw new UserError("লেনদেনটি প্রত্যাখ্যাত (Rejected) অবস্থায় লক করা — ডিলিট করতে ভেরিফিকেশন প্রত্যাহার বা অনুমোদনের প্রয়োজন");
     }
     const isExpense = v.type === "PAYMENT" && v.entries.some((e) => e.account.nature === "EXPENSE");
     const required = isExpense

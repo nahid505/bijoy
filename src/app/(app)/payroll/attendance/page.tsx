@@ -9,6 +9,7 @@ import { readParams, type SearchParams } from "@/server/params";
 import { saveAttendanceAction } from "@/server/actions/payroll";
 import { attendanceSummaries } from "@/server/services/payroll";
 import { AttendanceSheet } from "../payroll-forms";
+import { LockedBadge } from "@/components/locked-entry";
 
 export const metadata: Metadata = { title: "হাজিরা" };
 
@@ -41,10 +42,14 @@ export default async function AttendancePage({ searchParams }: { searchParams: S
     const records = await prisma.attendance.findMany({ where: { businessId: biz, date: day, employeeId: { in: employees.map((e) => e.id) } } });
     const posted = await prisma.payrollRun.findFirst({ where: { businessId: biz, year, month, kind: "REGULAR", status: "POSTED" }, select: { id: true } });
     const rec = new Map(records.map((r) => [r.employeeId, r]));
+    const lockedNames = employees.filter((e) => rec.get(e.id)?.verificationStatus === "VERIFIED").map((e) => e.name);
     body = employees.length === 0 ? (
       <EmptyState message="এই তারিখে কোনো কর্মরত কর্মচারী নেই" />
     ) : (
       <div className="p-3">
+        {lockedNames.length > 0 && (
+          <p className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"><LockedBadge /> {lockedNames.join(", ")} — এই হাজিরা বদলে সংরক্ষণ করা যাবে না (মালিক বা সুপার অ্যাডমিন আগে ভেরিফিকেশন প্রত্যাহার করবেন)</p>
+        )}
         <AttendanceSheet
           key={`${date}-${p.departmentId ?? ""}`}
           action={saveAttendanceAction}

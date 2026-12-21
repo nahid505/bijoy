@@ -11,7 +11,8 @@ import { PageHeader, PrintHeader } from "@/components/ui";
 import { can, requirePermission } from "@/server/auth";
 import { getT } from "@/server/i18n";
 import { loadProduction } from "@/server/services/production";
-import { isProductionLockedFor } from "@/server/production-lock";
+import { isApproved } from "@/lib/entry-lock";
+import { LockedBadge } from "@/components/locked-entry";
 import { bagUnits, lineBags, millOutputKind, millingProfitAnalysis, toKg, type MillOutputKind } from "@/server/services/rice-mill";
 import { RICE_MILL_ACCESS } from "@/lib/rice-mill";
 import { isPackagingInput, packagingProductIds } from "@/server/services/packaging-lines";
@@ -38,7 +39,7 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
   ]);
   if (!v) notFound();
   const approved = v.verificationStatus === "VERIFIED";
-  const locked = isProductionLockedFor(v, ctx);
+  const locked = isApproved(v);
   const t = await getT();
   const cur = ctx.business.currencySymbol;
   const mill = businessModules(ctx.business.businessTypes).has("RICE_MILL");
@@ -115,6 +116,7 @@ export default async function ProductionBatchPage({ params }: { params: Promise<
             <>
               <PrintButton label="প্রিন্ট চালান" />
               <Link prefetch={false} href={`/vouchers/v/${v.id}`} className="btn-secondary">{t("হিসাবের এন্ট্রি")}</Link>
+              {locked && <LockedBadge />}
               {can(ctx, RICE_MILL_ACCESS.milling) && !locked && <Link prefetch={false} href={`/production/${v.id}/edit`} className="btn-secondary">{t("সম্পাদনা")}</Link>}
             </>
           }

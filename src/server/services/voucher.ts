@@ -18,7 +18,8 @@ import { allocateSaleBatches, ensureInboundBatch, expiryLossAccount, requireBatc
 import { mirrorSalesToPurchaseProposal, mirrorPurchaseReturnToSalesReturnProposal } from "./intercompany";
 import type { BookKey } from "@/lib/book";
 import { TRANSFER_SOURCE } from "@/lib/depot";
-import { dropEntryOfVoucher } from "./company-depot-ledger";
+import { dropEntryOfVoucher, assertDepotEntryUnlocked } from "./company-depot-ledger";
+import { assertUnlocked } from "../entry-lock";
 
 export const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
 
@@ -54,6 +55,7 @@ export async function loadEditable(tx: Tx, ctx: Ctx, id: string, type: VoucherTy
   if (isPaddyLabourVoucher(v.sourceKey)) throw new UserError(PADDY_LABOUR_MESSAGE);
   if (v.sourceKey?.startsWith("company-depot:")) throw new UserError("ডিপো কমিশন ও ব্যয় হিসাবের এন্ট্রি ডিপো মডিউল থেকে সংশোধন করুন (মুছে ফেলা এখান থেকেও যায়)");
   if (v.sourceKey?.startsWith(TRANSFER_SOURCE)) throw new UserError("ডিপো কমিশন স্থানান্তর সম্পাদনা করা যায় না — মুছে আবার স্থানান্তর করুন");
+  assertUnlocked(v);
   return v;
 }
 
@@ -621,6 +623,8 @@ export async function deleteVoucher(ctx: Ctx, id: string) {
     if (isPayrollVoucher(v.sourceKey)) throw new UserError(PAYROLL_VOUCHER_MESSAGE);
     if (isPaddyLabourVoucher(v.sourceKey)) throw new UserError(PADDY_LABOUR_MESSAGE);
     await assertNotLocked(tx, ctx.businessId, v.date);
+    assertUnlocked(v);
+    await assertDepotEntryUnlocked(tx, ctx.businessId, v.sourceKey);
     if (v._count.returns > 0) throw new UserError("এই ইনভয়েসের বিপরীতে ফেরত ভাউচার আছে — আগে সেগুলো মুছুন");
 
     // Inter-company integrity: refuse deletion if accepted, clean draft if pending

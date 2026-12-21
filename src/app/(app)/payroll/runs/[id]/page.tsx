@@ -11,6 +11,8 @@ import { requirePayroll } from "@/server/payroll-context";
 import { readParams, type SearchParams } from "@/server/params";
 import { deletePayrollAction, postPayrollAction, recalculatePayrollAction, reopenPayrollAction } from "@/server/actions/payroll";
 import { staleReasons } from "@/server/services/payroll";
+import { LockedBadge } from "@/components/locked-entry";
+import { isApproved } from "@/lib/entry-lock";
 
 export const metadata: Metadata = { title: "বেতন যাচাই" };
 
@@ -18,7 +20,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const { id } = await params;
   const ctx = await requirePayroll("payroll:view");
   const p = await readParams(searchParams);
-  const run = await prisma.payrollRun.findFirst({ where: { id, businessId: ctx.business.id }, include: { voucher: { select: { id: true, voucherNo: true } } } });
+  const run = await prisma.payrollRun.findFirst({ where: { id, businessId: ctx.business.id }, include: { voucher: { select: { id: true, voucherNo: true, verificationStatus: true } } } });
   if (!run) notFound();
   const cur = ctx.business.currencySymbol;
   const q = p.q?.trim().toLowerCase();
@@ -55,7 +57,8 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
             {draft && process && <ActionButton action={deletePayrollAction.bind(null, run.id)} label="খসড়া মুছুন" className="btn-ghost text-credit" confirmText="এই খসড়া বেতন হিসাব মুছে যাবে। নিশ্চিত?" />}
             {!draft && can(ctx, "payroll:pay") && paid < num(run.totalNet) && <Link prefetch={false} href={`/payroll/payments/new?run=${run.id}`} className="btn-primary">বেতন পরিশোধ</Link>}
             {!draft && run.voucher && <Link prefetch={false} href={`/vouchers/v/${run.voucher.id}`} className="btn-secondary">জার্নাল {run.voucher.voucherNo}</Link>}
-            {!draft && process && paid === 0 && (
+            {run.voucher && isApproved(run.voucher) && <LockedBadge />}
+            {!draft && process && paid === 0 && !(run.voucher && isApproved(run.voucher)) && (
               <ActionButton action={reopenPayrollAction.bind(null, run.id)} label="পোস্টিং বাতিল" className="btn-ghost text-credit" confirmText="জার্নাল ভাউচার মুছে বেতন আবার খসড়া হবে (কোনো পরিশোধ না থাকলেই সম্ভব)। নিশ্চিত?" />
             )}
             <Link prefetch={false} href={`/reports/payroll-monthly?period=${run.year}-${String(run.month).padStart(2, "0")}`} className="btn-ghost">রিপোর্ট</Link>

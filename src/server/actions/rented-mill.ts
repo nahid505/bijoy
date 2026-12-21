@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireContext } from "@/server/auth";
+import { ForbiddenError, requireContext } from "@/server/auth";
+import { audit } from "@/server/audit";
+import { UNLOCK_DENIED_MESSAGE } from "@/lib/entry-lock";
 import {
   getRentedMillSettings,
   resolveRentedMillRole,
@@ -10,6 +12,9 @@ import {
 } from "@/lib/rented-mill";
 import bcrypt from "bcryptjs";
 import { logServerError, formatServerErrorInfo } from "@/lib/server-diagnostics";
+import { assertUnlocked } from "../entry-lock";
+
+type RentedMillEntryType = "PAYMENT" | "EXPENSE" | "PADDY_RECEIPT" | "DRYER_MILLING" | "MILLING_BILL" | "BYPRODUCT_SALE" | "FUND_TRANSACTION";
 
 // Helper to check write access
 async function checkWriteAccess() {
@@ -40,6 +45,7 @@ async function checkAdminAccess() {
 // Helper to check edit/delete access based on entry status
 async function checkEditOrDeleteAccess(entryStatus?: string) {
   const { ctx, settings, role } = await checkWriteAccess();
+  assertUnlocked({ status: entryStatus });
   if (role === "SUPER_ADMIN") {
     return { ctx, settings, role };
   }
@@ -47,7 +53,7 @@ async function checkEditOrDeleteAccess(entryStatus?: string) {
     if (entryStatus === "PENDING") {
       return { ctx, settings, role };
     }
-    throw new Error("অনুমোদিত (APPROVED) এন্ট্রি শুধুমাত্র সুপার অ্যাডমিন / নাহিদ হাসান সম্পাদনা বা মুছতে পারবেন।");
+    throw new Error("বাতিল করা এন্ট্রি শুধুমাত্র সুপার অ্যাডমিন / নাহিদ হাসান সম্পাদনা বা মুছতে পারবেন।");
   }
   throw new Error("আপনার এই এন্ট্রি সম্পাদনা বা মুছার অনুমতি নেই।");
 }
@@ -1443,6 +1449,33 @@ export async function approveRentedMillEntryAction({
     return { ok: true as const, message: "এন্ট্রিটি সফলভাবে অনুমোদন করা হয়েছে।" };
   } catch (err) {
     return { ok: false as const, message: extractActionError(err, "অনুমোদন ব্যর্থ হয়েছে।") };
+  }
+}
+
+/** Opens an approved (unsettled) entry for correction: it goes back to PENDING and is approved again afterwards. */
+export async function unlockRentedMillEntryAction({ type, id }: { type: RentedMillEntryType; id: string }) {
+  try {
+    const { ctx, role } = await checkWriteAccess();
+    if (role !== "SUPER_ADMIN") throw new ForbiddenError(UNLOCK_DENIED_MESSAGE);
+    const models = {
+      PAYMENT: prisma.rentedMillPayment,
+      EXPENSE: prisma.rentedMillExpense,
+      PADDY_RECEIPT: prisma.rentedMillPaddyReceipt,
+      DRYER_MILLING: prisma.rentedMillDryerMilling,
+      MILLING_BILL: prisma.rentedMillBill,
+      BYPRODUCT_SALE: prisma.rentedMillByproductSale,
+      FUND_TRANSACTION: prisma.rentedMillFundTransaction,
+    } as unknown as Record<RentedMillEntryType, { findUnique(a: { where: { id: string } }): Promise<{ isSettled?: boolean } | null>; update(a: { where: { id: string }; data: { status: string } }): Promise<unknown> }>;
+    const model = models[type];
+    const row = model ? await model.findUnique({ where: { id } }) : null;
+    if (!row) return { ok: false as const, message: "এন্ট্রি পাওয়া যায়নি।" };
+    if (row.isSettled) return { ok: false as const, message: "এন্ট্রিটি লাভ-ক্ষতি নিষ্পত্তিতে আছে — আগে নিষ্পত্তি বাতিল করুন।" };
+    await model.update({ where: { id }, data: { status: "PENDING" } });
+    await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: `RentedMill:${type}`, entityId: id, details: { action: "UNLOCK" } });
+    revalidatePath("/rented-mill", "layout");
+    return { ok: true as const, message: "লক খোলা হয়েছে — সংশোধন করে আবার অনুমোদন দিন।" };
+  } catch (err) {
+    return { ok: false as const, message: extractActionError(err, "লক খোলা যায়নি।") };
   }
 }
 

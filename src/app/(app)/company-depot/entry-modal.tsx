@@ -9,11 +9,13 @@ import { EXPENSE_CATEGORIES, MAX_BULK_EXPENSES, PAYMENT_METHODS } from "@/lib/co
 import {
   deleteCompanyDepotCommissionAction,
   deleteCompanyDepotExpenseAction,
+  unlockCompanyDepotEntryAction,
   companyDepotFormOptionsAction,
   saveCompanyDepotCommissionAction,
   saveCompanyDepotExpenseAction,
   saveCompanyDepotExpensesAction,
 } from "@/server/actions/company-depot";
+import { LockedBadge } from "@/components/locked-entry";
 
 export type EntryKind = "commission" | "expense";
 
@@ -339,7 +341,7 @@ export function AddButtons({ kinds, size = "lg" }: { kinds: EntryKind[]; size?: 
 }
 
 /** Edit and delete of one list row (company_depot:manage). */
-export function RowActions({ kind, entry }: { kind: EntryKind; entry: EntryInitial }) {
+export function RowActions({ kind, entry, locked, canManage, canUnlock }: { kind: EntryKind; entry: EntryInitial; locked: boolean; canManage: boolean; canUnlock: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -358,6 +360,30 @@ export function RowActions({ kind, entry }: { kind: EntryKind; entry: EntryIniti
       setBusy(false);
     }
   }
+
+  async function unlock() {
+    if (busy || !window.confirm("অনুমোদিত এন্ট্রির লক খুলবেন? সংশোধন সংরক্ষণ করলে আবার লক হবে।")) return;
+    setBusy(true);
+    try {
+      const r = await unlockCompanyDepotEntryAction(kind, entry.id);
+      if (!r.ok) window.alert(r.message);
+      else router.refresh();
+    } catch {
+      window.alert("লক খোলা যায়নি, আবার চেষ্টা করুন।");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (locked) {
+    return (
+      <div className="flex items-center justify-center gap-1.5">
+        <LockedBadge />
+        {canUnlock && <button type="button" onClick={unlock} disabled={busy} className="rounded-md border border-rule px-2 py-1 text-xs font-bold text-ink-700 hover:bg-ink-50">লক খুলুন</button>}
+      </div>
+    );
+  }
+  if (!canManage) return null;
 
   return (
     <div className="flex items-center justify-center gap-1.5">

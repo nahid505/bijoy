@@ -14,6 +14,8 @@ import { deleteSalaryPaymentAction } from "@/server/actions/payroll";
 import { searchEmployees } from "@/server/lookup";
 
 import { BankSalaryAdviceDialog } from "./bank-advice-dialog";
+import { LockedBadge } from "@/components/locked-entry";
+import { isApproved } from "@/lib/entry-lock";
 
 export const metadata: Metadata = { title: "বেতন পরিশোধ ও ফান্ড ট্রান্সফার" };
 
@@ -170,7 +172,7 @@ export default async function SalaryPaymentsPage({ searchParams }: { searchParam
                           </td>
                           <td className="text-sm">{v.cashAccount?.name}</td>
                           <td className="num font-semibold">{formatMoney(num(v.amount), cur)}</td>
-                          <td>{pay && <ActionButton action={deleteSalaryPaymentAction.bind(null, v.id)} label="বাতিল" className="btn-ghost btn-sm text-credit" confirmText="এই বেতন পরিশোধ বাতিল হবে (ভাউচার মুছে যাবে, বেতন আবার প্রদেয় হবে)। নিশ্চিত?" />}</td>
+                          <td>{isApproved(v) ? <LockedBadge /> : pay && <ActionButton action={deleteSalaryPaymentAction.bind(null, v.id)} label="বাতিল" className="btn-ghost btn-sm text-credit" confirmText="এই বেতন পরিশোধ বাতিল হবে (ভাউচার মুছে যাবে, বেতন আবার প্রদেয় হবে)। নিশ্চিত?" />}</td>
                         </tr>
                       );
                     })}

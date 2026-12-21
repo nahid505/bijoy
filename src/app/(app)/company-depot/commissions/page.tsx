@@ -7,6 +7,7 @@ import { formatMoney, getBengaliDateLabel, toBn } from "@/lib/format";
 import { listCommissions } from "@/server/services/company-depot";
 import { AddButtons, RowActions } from "../entry-modal";
 import { CdTabs, CdToolbar, PrintHeader, resolveRange, SignatureLines, type RangeParams } from "../company-depot-ui";
+import { canUnlock, isApproved } from "@/lib/entry-lock";
 
 export const metadata: Metadata = { title: "কমিশন এন্ট্রি — ডিপো কমিশন ও ব্যয় হিসাব" };
 
@@ -51,12 +52,12 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
                 <th className={th}>মাধ্যম</th>
                 <th className={th}>নোট</th>
                 <th className={`${th} text-right`}>পরিমাণ (টাকা)</th>
-                {canManage && <th className={`${th} no-print text-center`}>একশন</th>}
+                <th className={`${th} no-print text-center`}>একশন</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.length === 0 ? (
-                <tr><td colSpan={canManage ? 7 : 6} className="px-3 py-12 text-center text-slate-400">নির্বাচিত সময়ে কোনো কমিশন এন্ট্রি নেই।</td></tr>
+                <tr><td colSpan={7} className="px-3 py-12 text-center text-slate-400">নির্বাচিত সময়ে কোনো কমিশন এন্ট্রি নেই।</td></tr>
               ) : (
                 rows.map((r, i) => (
                   <tr key={r.id} className="hover:bg-slate-50/60">
@@ -66,11 +67,9 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
                     <td className={td}>{methodLabel(r.method)}</td>
                     <td className={`${td} text-slate-600`}>{r.note || "—"}</td>
                     <td className={`${td} text-right font-bold text-emerald-700 print:text-black`}>{formatMoney(r.amount)}</td>
-                    {canManage && (
                       <td className={`${td} no-print`}>
-                        <RowActions kind="commission" entry={{ id: r.id, day: r.day, amount: r.amount, method: r.method, bankAccountId: r.bankAccountId, note: r.note, reference: r.reference }} />
+                        <RowActions locked={isApproved(r)} canManage={canManage} canUnlock={canUnlock(ctx)} kind="commission" entry={{ id: r.id, day: r.day, amount: r.amount, method: r.method, bankAccountId: r.bankAccountId, note: r.note, reference: r.reference }} />
                       </td>
-                    )}
                   </tr>
                 ))
               )}
@@ -79,7 +78,7 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
               <tr className="border-t-2 border-rule bg-slate-100 font-bold print:bg-slate-200">
                 <td colSpan={5} className={`${td} text-right`}>মোট কমিশন আয় ({toBn(rows.length)}টি এন্ট্রি):</td>
                 <td className={`${td} text-right text-base text-emerald-700 print:text-black`}>{formatMoney(total)}</td>
-                {canManage && <td className="no-print" />}
+                <td className="no-print" />
               </tr>
             </tfoot>
           </table>

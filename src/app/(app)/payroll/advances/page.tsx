@@ -14,6 +14,7 @@ import { advanceOutstanding } from "@/server/services/payroll";
 import { accountOptions } from "@/server/voucher-editor";
 import { AdvanceForm } from "../payroll-forms";
 import { accountScopeWhere } from "@/server/party-scope";
+import { LockedBadge } from "@/components/locked-entry";
 
 export const metadata: Metadata = { title: "অগ্রিম ও ঋণ" };
 
@@ -32,6 +33,9 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Sea
   const rows = all.filter((a) => show === "all" || a.outstanding > 0.004).sort((a, b) => b.date.getTime() - a.date.getTime());
   const outstanding = all.reduce((s, a) => s + Math.max(0, a.outstanding), 0);
   const draftLines = new Set((await prisma.payslipLine.findMany({ where: { advanceId: { in: all.map((a) => a.id) } }, select: { advanceId: true } })).map((l) => l.advanceId));
+
+  // advances whose payment voucher is approved are locked
+  const lockedVouchers = new Set((await prisma.voucher.findMany({ where: { businessId: ctx.business.id, verificationStatus: "VERIFIED", id: { in: rows.map((a) => a.voucherId) } }, select: { id: true } })).map((v) => v.id));
 
   return (
     <>
@@ -73,7 +77,7 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Sea
                       <td className="num">{formatMoney(a.installmentN, cur)}</td>
                       <td className="num">{formatMoney(a.recovered, cur)}</td>
                       <td className="num font-semibold">{a.outstanding > 0.004 ? formatMoney(a.outstanding, cur) : <Badge tone="green">আদায় সম্পন্ন</Badge>}</td>
-                      <td>{can(ctx, "payroll:pay") && !draftLines.has(a.id) && <ActionButton action={deleteAdvanceAction.bind(null, a.id)} label="বাতিল" className="btn-ghost btn-sm text-credit" confirmText="অগ্রিম/ঋণ ও এর পেমেন্ট ভাউচার বাতিল হবে। নিশ্চিত?" />}</td>
+                      <td>{lockedVouchers.has(a.voucherId) ? <LockedBadge /> : can(ctx, "payroll:pay") && !draftLines.has(a.id) && <ActionButton action={deleteAdvanceAction.bind(null, a.id)} label="বাতিল" className="btn-ghost btn-sm text-credit" confirmText="অগ্রিম/ঋণ ও এর পেমেন্ট ভাউচার বাতিল হবে। নিশ্চিত?" />}</td>
                     </tr>
                   );
                 })}

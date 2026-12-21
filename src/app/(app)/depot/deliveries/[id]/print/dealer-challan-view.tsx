@@ -293,6 +293,7 @@ export function DealerChallanView({
             {t("← চালানে ফিরুন")}
           </Link>
 
+          {(voucher as { verificationStatus?: string }).verificationStatus !== "VERIFIED" && (
           <Link
             prefetch={false}
             href={`/depot/deliveries/${voucher.id}/edit`}
@@ -300,6 +301,7 @@ export function DealerChallanView({
           >
             {t("সম্পাদনা")}
           </Link>
+          )}
 
           <Link
             prefetch={false}

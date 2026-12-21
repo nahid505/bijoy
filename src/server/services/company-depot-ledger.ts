@@ -13,6 +13,7 @@ import { round2 } from "@/lib/calc";
 import { formatMoney } from "@/lib/format";
 import { categoryLabel } from "@/lib/company-depot";
 import { assertAccounts, assertNotLocked, nextVoucherNo, writeEntries, type Ctx, type Tx } from "./accounting";
+import { assertUnlocked } from "../entry-lock";
 
 export type EntryKind = "commission" | "expense";
 
@@ -86,11 +87,20 @@ export async function dropEntryOfVoucher(tx: Pick<Tx, "companyDepotCommission" |
   else await tx.companyDepotExpense.deleteMany({ where: { id: m[2], businessId } });
 }
 
+/** A books voucher that mirrors an approved depot entry is as locked as the entry itself. */
+export async function assertDepotEntryUnlocked(tx: Tx, businessId: string, sourceKey: string | null | undefined): Promise<void> {
+  const m = /^company-depot:(commission|expense):(.+)$/.exec(sourceKey ?? "");
+  if (!m) return;
+  const where = { id: m[2], businessId };
+  assertUnlocked(m[1] === "commission" ? await tx.companyDepotCommission.findFirst({ where, select: { status: true } }) : await tx.companyDepotExpense.findFirst({ where, select: { status: true } }));
+}
+
 /** Creates (or, for an edit, rewrites) the books entry of an approved entry. Runs in the caller's transaction. */
 export async function postEntry(tx: Tx, ctx: Ctx, kind: EntryKind, e: PostableEntry): Promise<string> {
   const sourceKey = sourceKeyOf(kind, e.id);
-  const existing = await tx.voucher.findFirst({ where: { businessId: ctx.businessId, sourceKey }, select: { id: true, date: true } });
+  const existing = await tx.voucher.findFirst({ where: { businessId: ctx.businessId, sourceKey }, select: { id: true, date: true, verificationStatus: true } });
   await assertNotLocked(tx, ctx.businessId, e.date, existing?.date);
+  assertUnlocked(existing);
   const settle = await settlementAccount(tx, ctx.businessId, e.method, e.bankAccountId, e.cashAccountId ?? null);
   const amount = round2(e.amount);
   let head: string;
@@ -123,9 +133,10 @@ export async function postEntry(tx: Tx, ctx: Ctx, kind: EntryKind, e: PostableEn
 
 /** Takes an entry out of the books again (delete). The cash / bank balance goes back to what it was. */
 export async function unpostEntry(tx: Tx, ctx: Ctx, kind: EntryKind, id: string): Promise<void> {
-  const v = await tx.voucher.findFirst({ where: { businessId: ctx.businessId, sourceKey: sourceKeyOf(kind, id) }, select: { id: true, date: true } });
+  const v = await tx.voucher.findFirst({ where: { businessId: ctx.businessId, sourceKey: sourceKeyOf(kind, id) }, select: { id: true, date: true, verificationStatus: true } });
   if (!v) return;
   await assertNotLocked(tx, ctx.businessId, v.date);
+  assertUnlocked(v);
   await tx.journalEntry.deleteMany({ where: { voucherId: v.id } });
   await tx.voucher.delete({ where: { id: v.id } });
 }

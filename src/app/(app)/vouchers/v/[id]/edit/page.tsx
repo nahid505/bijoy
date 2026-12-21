@@ -9,6 +9,7 @@ import { can, requireContext, requirePermission } from "@/server/auth";
 import { VoucherEditor } from "@/server/voucher-editor";
 import { voucherPermission } from "@/server/voucher-permissions";
 import { canSeeVoucher } from "@/server/party-scope";
+import { LockedEntry } from "@/components/locked-entry";
 
 export const metadata: Metadata = { title: "ভাউচার সম্পাদনা" };
 
@@ -29,7 +30,8 @@ export default async function EditVoucherPage({ params }: { params: Promise<{ id
   }
   if (v.type === "OPENING") redirect(`/vouchers/v/${v.id}`); // opening balances are not edited here
   if (isPayrollVoucher(v.sourceKey)) redirect(`/vouchers/v/${v.id}`); // changed from the payroll module only
-  if (v.verificationStatus && v.verificationStatus !== "UNVERIFIED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
+  if (v.verificationStatus === "VERIFIED") return <LockedEntry backHref={`/vouchers/v/${v.id}`} />;
+  if (v.verificationStatus === "REJECTED" && !can(base, ["can_unverify_transactions", "vouchers:verify"])) {
     redirect(`/vouchers/v/${v.id}`);
   }
   if (v.type === "PRODUCTION") redirect(`/production/${v.id}/edit`);

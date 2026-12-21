@@ -15,6 +15,8 @@ import { deleteDepotExpenseAction, transferDepotFundAction } from "@/server/acti
 import { cashInHand, ensureDepotCash, listDepotExpenses } from "@/server/services/depot-cash";
 import { DepotOnlyNotice } from "../depot-ui";
 import { DepotFundForm } from "./fund-form";
+import { LockedBadge } from "@/components/locked-entry";
+import { isApproved } from "@/lib/entry-lock";
 
 export const metadata: Metadata = { title: "ডিপো খরচ" };
 
@@ -94,8 +96,8 @@ export default async function DepotExpensesPage({ searchParams }: { searchParams
                     <td className="text-sm text-slate-600">{v.narration ?? ""}</td>
                     <td className="num font-semibold">{formatMoney(num(v.amount), cur)}</td>
                     <td className="whitespace-nowrap text-right">
-                      <Link prefetch={false} href={`/depot/expenses/${v.id}/edit`} className="btn-secondary btn-sm">{t("সম্পাদনা")}</Link>{" "}
-                      <ActionButton action={deleteDepotExpenseAction.bind(null, v.id)} label="মুছুন" confirmText={t("খরচ {0} মুছে ফেললে টাকা আবার ডিপো ক্যাশে ফিরে যাবে। নিশ্চিত?", { 0: v.voucherNo })} />
+                      {isApproved(v) ? <LockedBadge /> : <><Link prefetch={false} href={`/depot/expenses/${v.id}/edit`} className="btn-secondary btn-sm">{t("সম্পাদনা")}</Link>{" "}
+                      <ActionButton action={deleteDepotExpenseAction.bind(null, v.id)} label="মুছুন" confirmText={t("খরচ {0} মুছে ফেললে টাকা আবার ডিপো ক্যাশে ফিরে যাবে। নিশ্চিত?", { 0: v.voucherNo })} /></>}
                     </td>
                   </tr>
                 ))}

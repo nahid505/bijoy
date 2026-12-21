@@ -12,6 +12,8 @@ import { PaddyPurchaseForm } from "../../paddy-form";
 import { accountScopeWhere, canSeeVoucher } from "@/server/party-scope";
 import { searchParties } from "@/server/lookup";
 import { RICE_MILL_ACCESS } from "@/lib/rice-mill";
+import { LockedEntry } from "@/components/locked-entry";
+import { isApproved } from "@/lib/entry-lock";
 
 export const metadata: Metadata = { title: "ধান ক্রয় সম্পাদনা" };
 
@@ -25,6 +27,7 @@ export default async function EditPaddyPurchasePage({ params }: { params: Promis
   ]);
   if (!pp || !(await canSeeVoucher(ctx, id))) notFound(); // assigned-only roles: their suppliers only
   const v = pp.voucher;
+  if (isApproved(v)) return <LockedEntry backHref={`/vouchers/v/${v.id}`} />;
   const item = v.items[0];
   const pay = v.payments[0];
   const product = item?.product;

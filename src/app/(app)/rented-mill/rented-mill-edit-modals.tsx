@@ -16,6 +16,7 @@ import {
   deleteMillingBillAction,
   updateByproductSaleAction,
   deleteByproductSaleAction,
+  unlockRentedMillEntryAction,
 } from "@/server/actions/rented-mill";
 import {
   type RentedMillRole,
@@ -23,6 +24,7 @@ import {
   DEFAULT_DRYER_NAMES,
 } from "@/lib/rented-mill-types";
 import { formatBnCurrency, toBn, toDateInput } from "@/lib/format";
+import { LockedBadge } from "@/components/locked-entry";
 
 function toSafeDateInput(value: Date | string | null | undefined): string {
   if (!value) return toDateInput();
@@ -46,9 +48,12 @@ export interface EditDeleteActionsProps {
   isDeleting?: boolean;
   deleteConfirmMessage?: string;
   compact?: boolean;
+  /** which entry this is — lets the owner / super admin unlock it once approved */
+  unlock?: { type: "PAYMENT" | "EXPENSE" | "PADDY_RECEIPT" | "DRYER_MILLING" | "MILLING_BILL" | "BYPRODUCT_SALE" | "FUND_TRANSACTION"; id: string };
 }
 
 export function EditDeleteActions({
+  unlock,
   role,
   status = "APPROVED",
   onEdit,
@@ -62,7 +67,32 @@ export function EditDeleteActions({
     return null;
   }
 
-  // Super Admin can edit/delete any entry
+  // Approved = locked for every role; the module's super admin unlocks it (back to PENDING) before correcting
+  if (status === "APPROVED") {
+    return (
+      <span className="inline-flex items-center gap-1 no-print">
+        <LockedBadge />
+        {role === "SUPER_ADMIN" && unlock && (
+          <button
+            type="button"
+            className="rounded border border-rule px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+            onClick={async (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!confirm("অনুমোদিত এন্ট্রির লক খুলবেন? সংশোধনের পর আবার অনুমোদন দিতে হবে।")) return;
+              const res = await unlockRentedMillEntryAction(unlock);
+              if (!res.ok) alert(res.message);
+              else window.location.reload();
+            }}
+          >
+            লক খুলুন
+          </button>
+        )}
+      </span>
+    );
+  }
+
+  // Super Admin can edit/delete any unapproved entry
   // Accountant can ONLY edit/delete PENDING entries
   const canEditOrDelete =
     role === "SUPER_ADMIN" || (role === "ACCOUNTANT" && status === "PENDING");
@@ -1774,6 +1804,7 @@ export function ExpenseRowActions({
       <EditDeleteActions
         role={role}
         status={expense.status}
+        unlock={{ type: "EXPENSE", id: expense.id }}
         onEdit={() => setShowEdit(true)}
         onDelete={async () => {
           setIsDeleting(true);
@@ -1822,6 +1853,7 @@ export function PaymentRowActions({
       <EditDeleteActions
         role={role}
         status={payment.status}
+        unlock={{ type: "PAYMENT", id: payment.id }}
         onEdit={() => setShowEdit(true)}
         onDelete={async () => {
           setIsDeleting(true);
@@ -1871,6 +1903,7 @@ export function MillingBillRowActions({
       <EditDeleteActions
         role={role}
         status={bill.status}
+        unlock={{ type: "MILLING_BILL", id: bill.id }}
         onEdit={() => setShowEdit(true)}
         onDelete={async () => {
           setIsDeleting(true);
@@ -1918,6 +1951,7 @@ export function ByproductSaleRowActions({
       <EditDeleteActions
         role={role}
         status={sale.status}
+        unlock={{ type: "BYPRODUCT_SALE", id: sale.id }}
         onEdit={() => setShowEdit(true)}
         onDelete={async () => {
           setIsDeleting(true);
@@ -1966,6 +2000,7 @@ export function ReceiptRowActions({
       <EditDeleteActions
         role={role}
         status={receipt.status}
+        unlock={{ type: "PADDY_RECEIPT", id: receipt.id }}
         onEdit={() => setShowEdit(true)}
         onDelete={async () => {
           setIsDeleting(true);
@@ -2017,6 +2052,7 @@ export function DryerMillingRowActions({
       <EditDeleteActions
         role={role}
         status={entry.status}
+        unlock={{ type: "DRYER_MILLING", id: entry.id }}
         onEdit={() => setShowEdit(true)}
         onDelete={async () => {
           setIsDeleting(true);

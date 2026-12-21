@@ -16,6 +16,7 @@ export interface CommissionRow {
   reference: string;
   note: string;
   createdByName: string;
+  status: string;
 }
 
 export interface ExpenseRow {
@@ -27,6 +28,7 @@ export interface ExpenseRow {
   bankAccountId: string;
   note: string;
   createdByName: string;
+  status: string;
 }
 
 /** scope = a restricted member's assigned cash / bank account ids (null = every account): only entries settled through those are visible. */
@@ -36,7 +38,7 @@ export async function listCommissions(businessId: string, from: string, to: stri
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
     take: 5000,
   });
-  return rows.map((r) => ({ id: r.id, day: entryDay(r.date), amount: num(r.amount), method: r.method, bankAccountId: r.bankAccountId ?? "", reference: r.reference ?? "", note: r.note ?? "", createdByName: r.createdByName }));
+  return rows.map((r) => ({ id: r.id, day: entryDay(r.date), amount: num(r.amount), method: r.method, bankAccountId: r.bankAccountId ?? "", reference: r.reference ?? "", note: r.note ?? "", createdByName: r.createdByName, status: r.status }));
 }
 
 export async function listExpenses(businessId: string, from: string, to: string, category?: string, scope: string[] | null = null): Promise<ExpenseRow[]> {
@@ -45,7 +47,7 @@ export async function listExpenses(businessId: string, from: string, to: string,
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
     take: 5000,
   });
-  return rows.map((r) => ({ id: r.id, day: entryDay(r.date), category: r.category, amount: num(r.amount), method: r.method, bankAccountId: r.bankAccountId ?? "", note: r.note ?? "", createdByName: r.createdByName }));
+  return rows.map((r) => ({ id: r.id, day: entryDay(r.date), category: r.category, amount: num(r.amount), method: r.method, bankAccountId: r.bankAccountId ?? "", note: r.note ?? "", createdByName: r.createdByName, status: r.status }));
 }
 
 export interface PeriodSummary {

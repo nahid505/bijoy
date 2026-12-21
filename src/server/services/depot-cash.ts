@@ -21,6 +21,7 @@ import { TX_OPTIONS } from "./voucher";
 
 export { ensureDepotCash } from "./bootstrap";
 import { ensureDepotCash } from "./bootstrap";
+import { assertUnlocked } from "../entry-lock";
 
 /** ডিপো ক্যাশ id without creating it (read-only pages). */
 export async function depotCashId(businessId: string) {
@@ -61,6 +62,7 @@ export async function saveDepotExpense(ctx: Ctx, input: DepotExpenseInput, editI
     await assertDepot(tx, ctx.businessId);
     const existing = editId ? await loadDepotExpense(tx, ctx.businessId, editId) : null;
     await assertNotLocked(tx, ctx.businessId, input.date, existing?.date);
+    assertUnlocked(existing);
     if (input.expenseAccountId === input.cashAccountId) throw new UserError("খরচের খাত ও পেমেন্ট মেথড একই হতে পারে না");
     await assertBookAccounts(tx, ctx.businessId, "GENERAL", [input.cashAccountId, input.expenseAccountId]);
     await assertAccounts(tx, ctx.businessId, [input.cashAccountId], { kinds: ["CASH", "BANK"], label: "নগদ/ব্যাংক হিসাব" });
@@ -87,6 +89,7 @@ export async function deleteDepotExpense(ctx: Ctx, id: string) {
   return prisma.$transaction(async (tx) => {
     const v = await loadDepotExpense(tx, ctx.businessId, id);
     await assertNotLocked(tx, ctx.businessId, v.date);
+    assertUnlocked(v);
     await tx.journalEntry.deleteMany({ where: { voucherId: v.id } });
     await tx.voucher.delete({ where: { id: v.id } });
     return v;
@@ -146,7 +149,7 @@ export async function listDepotExpenses(businessId: string, f: DepotExpenseFilte
       where,
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 500,
-      select: { id: true, voucherNo: true, date: true, reference: true, narration: true, amount: true, partyAccount: { select: { id: true, name: true } }, cashAccount: { select: { id: true, name: true } }, createdBy: { select: { name: true } } },
+      select: { id: true, voucherNo: true, verificationStatus: true, date: true, reference: true, narration: true, amount: true, partyAccount: { select: { id: true, name: true } }, cashAccount: { select: { id: true, name: true } }, createdBy: { select: { name: true } } },
     }),
     prisma.voucher.aggregate({ where, _sum: { amount: true }, _count: true }),
   ]);

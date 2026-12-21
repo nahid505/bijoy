@@ -60,6 +60,7 @@ export default async function StockTransferPage() {
     vehicleNo: t.vehicleNo,
     driverName: t.driverName,
     notes: t.notes,
+    approved: t.status === "VERIFIED",
     createdBy: t.createdBy ? { id: t.createdBy.id, name: t.createdBy.name } : null,
     items: t.items.map((i) => ({
       id: i.id,
@@ -94,6 +95,7 @@ export default async function StockTransferPage() {
         stockMap={stockMap}
         initialTransfers={initialTransfers}
         canManage={canManage}
+        canApprove={canManage && (ctx.isOwner || ctx.user.isSuperAdmin)}
         initialDate={initialDate}
       />
     </div>

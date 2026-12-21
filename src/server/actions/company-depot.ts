@@ -17,6 +17,9 @@ import { TX_OPTIONS } from "../services/voucher";
 import { assertPermission, can, type AppContext } from "../auth";
 import { audit } from "../audit";
 import { formToObject, guard, UserError } from "../action-utils";
+import { assertUnlocked } from "../entry-lock";
+import { ForbiddenError } from "../auth";
+import { canUnlock, UNLOCK_DENIED_MESSAGE } from "@/lib/entry-lock";
 
 export type CompanyDepotResult = { ok: true; message: string } | { ok: false; message: string };
 
@@ -99,9 +102,10 @@ async function save(kind: Kind, id: string | null, fd: FormData): Promise<Done> 
       if (!found) throw new UserError(`${noun(kind)} এন্ট্রি পাওয়া যায়নি`);
       if (!mayChange(ctx)) throw new UserError("এই এন্ট্রি সংশোধনের অনুমতি আপনার নেই।");
       assertScope(ctx, found);
+      assertUnlocked(found as { status?: string });
       // an edit keeps the cash ledger the entry already has (only a switch to cash from bank picks one)
       if (input.method === "CASH" && found.cashAccountId) (data as Record<string, unknown>).cashAccountId = found.cashAccountId;
-      await table(tx, kind).update({ where: { id }, data });
+      await table(tx, kind).update({ where: { id }, data: { ...data, status: "APPROVED" } }); // corrected → locked again
       await postEntry(tx, ledger, kind, postable({ ...found, ...data } as Row));
     }, TX_OPTIONS);
     await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: entity(kind), entityId: id, details });
@@ -155,12 +159,29 @@ async function remove(kind: Kind, id: string): Promise<Done> {
     if (!row) throw new UserError(`${noun(kind)} এন্ট্রি পাওয়া যায়নি`);
     if (!mayChange(ctx)) throw new UserError("এই এন্ট্রি মুছে ফেলার অনুমতি আপনার নেই।");
     assertScope(ctx, row);
+    assertUnlocked(row as { status?: string });
     await unpostEntry(tx, { businessId: ctx.business.id, userId: ctx.user.id }, kind, id);
     await table(tx, kind).delete({ where: { id } });
     return row;
   }, TX_OPTIONS);
   await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "DELETE", entity: entity(kind), entityId: id, details: { amount: Number(found.amount), date: found.date.toISOString().slice(0, 10) } });
   return { message: `${noun(kind)} এন্ট্রি মুছে ফেলা হয়েছে, মূল ক্যাশ/ব্যাংকের হিসাব আগের অবস্থায় ফিরেছে।` };
+}
+
+/** Owner / Super Admin: opens an approved entry for correction. Saving the correction locks it again. */
+export async function unlockCompanyDepotEntryAction(kind: "commission" | "expense", id: string): Promise<CompanyDepotResult> {
+  return done(
+    await guard(async () => {
+      const ctx = await access("view");
+      if (!canUnlock(ctx)) throw new ForbiddenError(UNLOCK_DENIED_MESSAGE);
+      const k: Kind = kind === "commission" ? "commission" : "expense";
+      const row = await table(prisma as never, k).findFirst({ where: { id, businessId: ctx.business.id } });
+      if (!row) throw new UserError(`${noun(k)} এন্ট্রি পাওয়া যায়নি`);
+      await table(prisma as never, k).update({ where: { id }, data: { status: "PENDING" } });
+      await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: entity(k), entityId: id, details: { action: "UNLOCK" } });
+      return { message: `${noun(k)} এন্ট্রির লক খোলা হয়েছে — এখন সংশোধন করা যাবে।` };
+    }),
+  );
 }
 
 /** What the entry form needs: the cash ledger entries are settled through, and the bank ledgers to pick from (a restricted member sees only theirs). */

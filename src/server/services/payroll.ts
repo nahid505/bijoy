@@ -17,6 +17,8 @@ import type { EmployeeInput, PayComponentInput, PayrollSettingsFormInput } from 
 import { assertAccounts, assertNotLocked, nextVoucherNo, writeEntries, type Ctx, type Tx } from "./accounting";
 import { intList, lockKey } from "@/lib/dialect";
 import { encryptSecret } from "../sms/secret";
+import { assertUnlocked } from "../entry-lock";
+import { isApproved } from "@/lib/entry-lock";
 
 const TX = { timeout: 120_000, maxWait: 10_000 };
 
@@ -324,6 +326,13 @@ export async function saveAttendance(
     let saved = 0;
     for (const r of input.rows) {
       const key = { employeeId_date: { employeeId: r.employeeId, date: input.date } };
+      // the day is saved as a whole: an approved row is left as it is, and changing it is refused
+      const old = await tx.attendance.findUnique({ where: key });
+      if (old && isApproved(old.verificationStatus === "VERIFIED" ? { verified: true } : {})) {
+        const same = r.status === old.status && Number(old.overtimeHours) === r.overtimeHours && (r.status !== "LATE" || old.lateMinutes === r.lateMinutes) && (old.note ?? "") === (r.note ?? "");
+        if (!same) assertUnlocked({ verified: true });
+        continue;
+      }
       if (!r.status) {
         await tx.attendance.deleteMany({ where: { employeeId: r.employeeId, date: input.date } });
         continue;
@@ -578,6 +587,7 @@ export async function reopenPayrollRun(ctx: Ctx, runId: string) {
       if (later && advanceLines) throw new UserError(`পরের মাস (${periodLabel(later.year, later.month)}) এর বেতন পোস্ট করা আছে এবং এতে অগ্রিমের কিস্তি কাটা হয়েছে — আগে পরের মাসের পোস্টিং বাতিল করুন`);
     }
     const voucherId = run.voucherId;
+    if (voucherId) assertUnlocked(await tx.voucher.findUnique({ where: { id: voucherId }, select: { verificationStatus: true } }));
     const updated = await tx.payrollRun.update({ where: { id: run.id }, data: { status: "DRAFT", voucherId: null, postedAt: null, postedById: null } });
     if (voucherId) await tx.voucher.delete({ where: { id: voucherId } });
     return updated;
@@ -665,6 +675,7 @@ export async function deleteSalaryPayment(ctx: Ctx, voucherId: string) {
     const v = await tx.voucher.findFirst({ where: { id: voucherId, businessId: ctx.businessId }, include: { salaryPayments: true } });
     if (!v || !v.sourceKey?.startsWith("payroll:payment:")) throw new UserError("বেতন পরিশোধ পাওয়া যায়নি");
     await assertNotLocked(tx, ctx.businessId, v.date);
+    assertUnlocked(v);
     for (const p of v.salaryPayments) await tx.payslip.update({ where: { id: p.payslipId }, data: { paidAmount: { decrement: p.amount } } });
     await tx.voucher.delete({ where: { id: v.id } });
     return v;
@@ -705,6 +716,7 @@ export async function deleteAdvance(ctx: Ctx, id: string) {
     if (!a) throw new UserError("অগ্রিম পাওয়া যায়নি");
     if (a._count.recoveryLines) throw new UserError("এই অগ্রিমের কিস্তি বেতন থেকে কাটা হয়েছে (বা খসড়া বেতনে আছে) — মুছা যাবে না");
     await assertNotLocked(tx, ctx.businessId, a.date);
+    assertUnlocked(await tx.voucher.findUnique({ where: { id: a.voucherId }, select: { verificationStatus: true } }));
     await tx.employeeAdvance.delete({ where: { id } });
     await tx.voucher.delete({ where: { id: a.voucherId } });
     return a;

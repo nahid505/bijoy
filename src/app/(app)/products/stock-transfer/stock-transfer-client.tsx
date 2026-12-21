@@ -3,8 +3,10 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { LockedBadge } from "@/components/locked-entry";
+import { MoneyInput } from "@/components/money-input";
 import { formatDate, formatQty, toBn } from "@/lib/format";
-import { saveStockTransferAction, deleteStockTransferAction } from "@/server/actions/stock-transfer";
+import { saveStockTransferAction, updateStockTransferAction, deleteStockTransferAction, approveStockTransferAction } from "@/server/actions/stock-transfer";
 
 export interface WarehouseOption {
   id: string;
@@ -48,6 +50,7 @@ export interface SerializedStockTransfer {
   vehicleNo?: string | null;
   driverName?: string | null;
   notes?: string | null;
+  approved: boolean;
   createdBy?: { id: string; name: string } | null;
   items: SerializedTransferItem[];
 }
@@ -58,6 +61,7 @@ export function StockTransferClient({
   stockMap,
   initialTransfers,
   canManage,
+  canApprove,
   initialDate,
 }: {
   warehouses: WarehouseOption[];
@@ -65,6 +69,7 @@ export function StockTransferClient({
   stockMap: Record<string, number>;
   initialTransfers: SerializedStockTransfer[];
   canManage: boolean;
+  canApprove: boolean;
   initialDate: string;
 }) {
   const router = useRouter();
@@ -84,6 +89,9 @@ export function StockTransferClient({
     { productId: "", quantity: "", batchNo: "" },
   ]);
 
+  // the transfer being edited (null = the form makes a new one)
+  const [editing, setEditing] = useState<SerializedStockTransfer | null>(null);
+
   // Status & Feedback
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -93,7 +101,39 @@ export function StockTransferClient({
   // Helper to query available stock in fromWarehouse
   const getAvailableStock = (whId: string, pId: string) => {
     if (!whId || !pId) return 0;
-    return stockMap[`${whId}_${pId}`] ?? 0;
+    let stock = stockMap[`${whId}_${pId}`] ?? 0;
+    // while editing, the stock shown is what there would be without the transfer being edited
+    for (const it of editing?.items ?? []) {
+      if (it.productId !== pId) continue;
+      if (editing!.fromWarehouse.id === whId) stock += it.quantity;
+      if (editing!.toWarehouse.id === whId) stock -= it.quantity;
+    }
+    return Math.round(stock * 1000) / 1000;
+  };
+
+  const resetForm = () => {
+    setEditing(null);
+    setDate(initialDate);
+    setFromWarehouseId(defaultFrom);
+    setToWarehouseId(defaultTo);
+    setItems([{ productId: "", quantity: "", batchNo: "" }]);
+    setVehicleNo("");
+    setDriverName("");
+    setNotes("");
+  };
+
+  const startEdit = (t: SerializedStockTransfer) => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setEditing(t);
+    setDate(t.date.slice(0, 10));
+    setFromWarehouseId(t.fromWarehouse.id);
+    setToWarehouseId(t.toWarehouse.id);
+    setVehicleNo(t.vehicleNo ?? "");
+    setDriverName(t.driverName ?? "");
+    setNotes(t.notes ?? "");
+    setItems(t.items.map((i) => ({ productId: i.productId, quantity: String(i.quantity), batchNo: i.batchNo ?? "" })));
+    requestAnimationFrame(() => document.getElementById("transfer-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
   // Row handlers
@@ -164,16 +204,18 @@ export function StockTransferClient({
 
     startTransition(async () => {
       try {
-        const res = await saveStockTransferAction(null, fd);
+        const res = editing ? await updateStockTransferAction(editing.id, null, fd) : await saveStockTransferAction(null, fd);
         if (!res?.ok) {
           setErrorMsg(res?.message || "মাল হস্তান্তর সংরক্ষণ করতে ব্যর্থ হয়েছে।");
         } else {
-          setSuccessMsg(`মাল হস্তান্তর চালান সফলভাবে সংরক্ষিত হয়েছে! (চালান নং: ${res.data?.transferNo ?? ""})`);
-          // Reset item inputs
-          setItems([{ productId: "", quantity: "", batchNo: "" }]);
-          setVehicleNo("");
-          setDriverName("");
-          setNotes("");
+          setSuccessMsg(`মাল হস্তান্তর চালান সফলভাবে ${editing ? "সংশোধন" : "সংরক্ষণ"} হয়েছে! (চালান নং: ${res.data?.transferNo ?? ""})`);
+          if (editing) resetForm();
+          else {
+            setItems([{ productId: "", quantity: "", batchNo: "" }]);
+            setVehicleNo("");
+            setDriverName("");
+            setNotes("");
+          }
           router.refresh();
         }
       } catch (err: unknown) {
@@ -198,12 +240,28 @@ export function StockTransferClient({
           setErrorMsg(res?.message || "হস্তান্তর বাতিল করতে ব্যর্থ হয়েছে।");
         } else {
           setSuccessMsg(`চালান "${transferNo}" সফলভাবে বাতিল ও স্টক রিভার্স করা হয়েছে।`);
+          if (editing?.id === transferId) resetForm();
           router.refresh();
         }
       } catch (err: unknown) {
         setErrorMsg(err instanceof Error ? err.message : "অপ্রত্যাশিত ত্রুটি ঘটেছে।");
       } finally {
         setDeletingId(null);
+      }
+    });
+  };
+
+  // Approve (lock) or unlock a transfer — owner / super admin only
+  const handleApprove = (t: SerializedStockTransfer) => {
+    if (!confirm(t.approved ? `চালান "${t.transferNo}" এর লক খুলবেন?` : `চালান "${t.transferNo}" অনুমোদন দেবেন?\nঅনুমোদনের পর হিসাবরক্ষক এটি সম্পাদনা বা বাতিল করতে পারবেন না।`)) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    startTransition(async () => {
+      const res = await approveStockTransferAction(t.id, !t.approved);
+      if (!res?.ok) setErrorMsg(res?.message || "অনুমোদন সংরক্ষণ করতে ব্যর্থ হয়েছে।");
+      else {
+        setSuccessMsg(`চালান "${t.transferNo}" ${t.approved ? "এর লক খোলা হয়েছে" : "অনুমোদিত ও লক হয়েছে"}।`);
+        router.refresh();
       }
     });
   };
@@ -238,14 +296,14 @@ export function StockTransferClient({
 
       {/* Entry Form */}
       {canManage && (
-        <section className="panel border border-brand-200 shadow-sm">
+        <section id="transfer-form" className={`panel scroll-mt-24 border shadow-sm ${editing ? "border-amber-400 ring-2 ring-amber-200" : "border-brand-200"}`}>
           <div className="panel-head flex items-center justify-between border-b border-rule bg-brand-50/50 px-5 py-3">
             <div>
-              <h2 className="panel-title text-base font-bold text-ink-900">⇄ নতুন গুদাম মাল হস্তান্তর চালান</h2>
+              <h2 className="panel-title text-base font-bold text-ink-900">{editing ? `✏️ সম্পাদনা: চালান ${editing.transferNo}` : "⇄ নতুন গুদাম মাল হস্তান্তর চালান"}</h2>
               <p className="text-xs text-slate-500">এক গুদাম থেকে অন্য গুদামে পণ্য স্থানান্তর করুন</p>
             </div>
             <span className="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800">
-              চালান কোড: TRF-স্বয়ংক্রিয়
+              চালান কোড: {editing ? editing.transferNo : "TRF-স্বয়ংক্রিয়"}
             </span>
           </div>
 
@@ -391,6 +449,8 @@ export function StockTransferClient({
                                   {p.name} {p.code ? `(${p.code})` : ""} - {p.unit.name}
                                 </option>
                               ))}
+                              {/* a product switched off since the transfer was made is still its product */}
+                              {row.productId && !selectedPr && <option value={row.productId}>{editing?.items.find((i) => i.productId === row.productId)?.productName}</option>}
                             </select>
                           </td>
                           <td className="text-right">
@@ -412,13 +472,11 @@ export function StockTransferClient({
                           </td>
                           <td>
                             <div className="relative">
-                              <input
-                                type="number"
-                                step="any"
-                                min="0.001"
+                              <MoneyInput
                                 placeholder="0.00"
                                 value={row.quantity}
-                                onChange={(e) => handleItemChange(idx, "quantity", e.target.value)}
+                                onValueChange={(v) => handleItemChange(idx, "quantity", v)}
+                                aria-label="হস্তান্তরের পরিমাণ"
                                 className={`input w-full text-right font-semibold tabular-nums text-xs ${
                                   isOverStock ? "border-amber-400 bg-amber-50/60 text-amber-900" : ""
                                 }`}
@@ -474,12 +532,17 @@ export function StockTransferClient({
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-rule">
+              {editing && (
+                <button type="button" onClick={resetForm} disabled={isPending} className="btn-secondary px-4 py-2.5 text-sm">
+                  সম্পাদনা বাতিল
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={isPending}
                 className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm"
               >
-                {isPending ? "হস্তান্তর হচ্ছে..." : "✓ মাল হস্তান্তর নিশ্চিত করুন"}
+                {isPending ? "হস্তান্তর হচ্ছে..." : editing ? "✓ সংশোধন সংরক্ষণ করুন" : "✓ মাল হস্তান্তর নিশ্চিত করুন"}
               </button>
             </div>
           </form>
@@ -534,6 +597,7 @@ export function StockTransferClient({
                   <tr key={t.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="font-bold text-brand-700 whitespace-nowrap">
                       {t.transferNo}
+                      {t.approved && <span className="ml-1.5"><LockedBadge /></span>}
                     </td>
                     <td className="whitespace-nowrap text-slate-600">
                       {formatDate(t.date)}
@@ -572,7 +636,23 @@ export function StockTransferClient({
                         >
                           🖨 চালান প্রিন্ট
                         </Link>
-                        {canManage && (
+                        {canApprove && (
+                          <button type="button" onClick={() => handleApprove(t)} disabled={isPending} className="btn-secondary px-2.5 py-1 text-xs font-semibold">
+                            {t.approved ? "লক খুলুন" : "✓ অনুমোদন"}
+                          </button>
+                        )}
+                        {canManage && !t.approved && (
+                          <button
+                            type="button"
+                            onClick={() => startEdit(t)}
+                            disabled={isPending}
+                            className="btn-secondary px-2.5 py-1 text-xs font-semibold"
+                            title="সম্পাদনা করুন"
+                          >
+                            ✏️ সম্পাদনা
+                          </button>
+                        )}
+                        {canManage && !t.approved && (
                           <button
                             type="button"
                             onClick={() => handleDelete(t.id, t.transferNo)}

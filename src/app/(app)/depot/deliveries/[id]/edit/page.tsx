@@ -14,6 +14,8 @@ import { inventoryOptions } from "@/server/voucher-editor";
 import { DepotDeliveryForm } from "../../../delivery-form";
 import { DepotOnlyNotice } from "../../../depot-ui";
 import { canSeeVoucher } from "@/server/party-scope";
+import { LockedEntry } from "@/components/locked-entry";
+import { isApproved } from "@/lib/entry-lock";
 
 export const metadata: Metadata = { title: "ডেলিভারি চালান সম্পাদনা" };
 
@@ -26,6 +28,7 @@ export default async function EditDepotDeliveryPage({ params }: { params: Promis
   if (!d) redirect("/depot/deliveries");
   if (!(await canSeeVoucher(ctx, d.voucherId))) redirect("/depot/deliveries"); // assigned-only roles: their parties only
   const v = d.voucher;
+  if (isApproved(v)) return <LockedEntry backHref={`/vouchers/v/${v.id}`} />;
   const [warehouses, dealers, companies, inv] = await Promise.all([
     prisma.warehouse.findMany({ where: { businessId: ctx.business.id }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
     d.dealerAccountId ? searchParties(ctx.business.id, "CUSTOMER", "", { accountIds: [d.dealerAccountId], dealer: true }) : [],

@@ -6,8 +6,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { productionSchema, recipeSchema } from "@/lib/validation";
 import { prisma } from "@/lib/db";
-import { assertPermission, ForbiddenError } from "../auth";
-import { APPROVED_PRODUCTION_MESSAGE, isProductionLockedFor } from "../production-lock";
+import { assertPermission } from "../auth";
+import { assertUnlocked } from "../entry-lock";
 import { audit } from "../audit";
 import { flash } from "../flash";
 import { guard, parseJsonPayload, toResult, type ActionState } from "../action-utils";
@@ -61,8 +61,8 @@ export async function saveProductionAction(id: string | null, _prev: ActionState
     const ctx = await assertPermission(RICE_MILL_ACCESS.milling);
     const input = parseJsonPayload(productionSchema, fd);
     if (id) {
-      const found = await prisma.voucher.findFirst({ where: { id, businessId: ctx.business.id, type: "PRODUCTION" }, select: { type: true, verificationStatus: true } });
-      if (found && isProductionLockedFor(found, ctx)) throw new ForbiddenError(APPROVED_PRODUCTION_MESSAGE);
+      const found = await prisma.voucher.findFirst({ where: { id, businessId: ctx.business.id, type: "PRODUCTION" }, select: { verificationStatus: true } });
+      assertUnlocked(found);
     }
     assertEntryDate(ctx, input.date, await originalEntryDate(ctx.business.id, id));
     if (!id && !ctx.features.includes("MULTI_WAREHOUSE")) input.warehouseId = null; // → main warehouse
