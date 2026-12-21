@@ -6,7 +6,27 @@ import { assertPermission, ForbiddenError } from "../auth";
 import { flash } from "../flash";
 import { canUnlock } from "@/lib/entry-lock";
 import { stockTransferSchema } from "@/lib/validation";
-import { createStockTransfer, deleteStockTransfer, setStockTransferApproval, updateStockTransfer } from "../services/stock-transfer";
+import { createStockTransfer, deleteStockTransfer, removeOrphanTransferMovements, setStockTransferApproval, updateStockTransfer } from "../services/stock-transfer";
+
+/** Every page that shows stock, including each product's stock card. */
+function revalidateStock() {
+  revalidatePath("/products/stock-transfer");
+  revalidatePath("/products/stock");
+  revalidatePath("/products");
+  revalidatePath("/products/[id]", "page");
+  revalidatePath("/depot/products/[id]", "page");
+}
+
+export async function removeOrphanTransferRowsAction(expected: number): Promise<ActionState> {
+  const result = await guard(async () => {
+    const ctx = await assertPermission("inventory:manage");
+    if (!canUnlock(ctx)) throw new ForbiddenError("শুধু মালিক বা সুপার অ্যাডমিন এই পরিষ্কার করতে পারবেন");
+    await removeOrphanTransferMovements(ctx.svc, expected);
+  });
+  if (!result.ok) return toResult(result);
+  revalidateStock();
+  return { ok: true };
+}
 
 export async function saveStockTransferAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const result = await guard(async () => {
@@ -17,9 +37,7 @@ export async function saveStockTransferAction(_prev: ActionState, fd: FormData):
     return res;
   });
   if (!result.ok) return toResult(result);
-  revalidatePath("/products/stock-transfer");
-  revalidatePath("/products/stock");
-  revalidatePath("/products");
+  revalidateStock();
   return { ok: true, data: { transferNo: result.data.transferNo } };
 }
 
@@ -32,9 +50,7 @@ export async function updateStockTransferAction(transferId: string, _prev: Actio
     return res;
   });
   if (!result.ok) return toResult(result);
-  revalidatePath("/products/stock-transfer");
-  revalidatePath("/products/stock");
-  revalidatePath("/products");
+  revalidateStock();
   return { ok: true, data: { transferNo: result.data.transferNo } };
 }
 
@@ -56,8 +72,6 @@ export async function deleteStockTransferAction(transferId: string, _prev: Actio
     await flash("মাল হস্তান্তর সফলভাবে বাতিল ও স্টক রিভার্স করা হয়েছে");
   });
   if (!result.ok) return toResult(result);
-  revalidatePath("/products/stock-transfer");
-  revalidatePath("/products/stock");
-  revalidatePath("/products");
+  revalidateStock();
   return { ok: true };
 }

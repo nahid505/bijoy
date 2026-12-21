@@ -12,6 +12,8 @@ import {
   getStockTransferForPrint,
   updateStockTransfer,
   setStockTransferApproval,
+  findOrphanTransferMovements,
+  removeOrphanTransferMovements,
 } from "@/server/services/stock-transfer";
 
 const run = process.env.TEST_DATABASE_URL || process.env.TEST_MYSQL_URL ? describe : describe.skip;
@@ -57,10 +59,6 @@ run("Warehouse Stock Transfer Integration Tests", () => {
         trackBatch: false,
       }),
     );
-  });
-
-  afterAll(async () => {
-    await prisma.$disconnect();
   });
 
   it("verifies initial stock in both warehouses", async () => {
@@ -181,4 +179,57 @@ run("Warehouse Stock Transfer Integration Tests", () => {
     await deleteStockTransfer(ctx, res.id);
     expect(await stocks()).toEqual([100, 0]);
   });
+});
+
+run("Transfer deletion without database cascades", () => {
+  let ctx: Ctx;
+  let from: string;
+  let to: string;
+  let productId: string;
+
+  beforeAll(async () => {
+    const user = await prisma.user.create({ data: { name: "OrphanTester", email: `orf${Date.now()}@test.local`, passwordHash: "x" } });
+    const business = await prisma.$transaction((tx) => createBusiness(tx, { name: "অরফান টেস্ট", ownerUserId: user.id, businessType: "RICE_MILL" }));
+    ctx = { businessId: business.id, userId: user.id };
+    const unitId = (await prisma.unit.findFirstOrThrow({ where: { businessId: business.id, name: "কেজি" } })).id;
+    from = (await prisma.warehouse.findFirstOrThrow({ where: { businessId: business.id, isDefault: true } })).id;
+    to = (await prisma.warehouse.create({ data: { businessId: business.id, name: "গুদাম খ" } })).id;
+    productId = await saveProduct(ctx, productSchema.parse({ name: `চাল-${Date.now()}`, unitId, purchasePrice: 50, salePrice: 60, openingStock: 100, openingRate: 50, warehouseId: from, trackBatch: false }));
+  });
+
+  const transfer = (quantity: number) =>
+    createStockTransfer(ctx, stockTransferSchema.parse({ date: new Date().toISOString().slice(0, 10), fromWarehouseId: from, toWarehouseId: to, items: [{ productId, quantity }] }));
+  const stocks = async () => [await warehouseStock(prisma as never, productId, from), await warehouseStock(prisma as never, productId, to)];
+
+  it("removes the ledger rows with the transfer", async () => {
+    const t = await transfer(30);
+    await deleteStockTransfer(ctx, t.id);
+    expect(await prisma.stockMovement.count({ where: { businessId: ctx.businessId, transferId: t.id } })).toBe(0);
+    expect(await stocks()).toEqual([100, 0]);
+  });
+
+  it("finds and cleans rows whose transfer is gone, leaving live transfers alone", async () => {
+    const live = await transfer(10);
+    const gone = await transfer(25);
+    // what a delete left behind on a database without foreign keys: the rows point at no transfer
+    await prisma.stockMovement.updateMany({ where: { businessId: ctx.businessId, transferId: gone.id }, data: { transferItemId: null } });
+    await prisma.$transaction(async (tx) => {
+      // MySQL has no foreign keys here; on PostgreSQL switch them off to reach the same state
+      if (!process.env.TEST_MYSQL_URL) await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
+      await tx.stockTransfer.delete({ where: { id: gone.id, businessId: ctx.businessId } });
+    });
+
+    const rows = await findOrphanTransferMovements(prisma, ctx.businessId);
+    expect(rows.map((r) => r.transferId)).toEqual([gone.id, gone.id]);
+    await expect(removeOrphanTransferMovements(ctx, 1)).rejects.toThrow();
+    expect(await removeOrphanTransferMovements(ctx, 2)).toBe(2);
+    expect(await findOrphanTransferMovements(prisma, ctx.businessId)).toHaveLength(0);
+    expect(await prisma.stockMovement.count({ where: { businessId: ctx.businessId, transferId: live.id } })).toBe(2);
+    expect(await stocks()).toEqual([90, 10]);
+    expect(Number((await prisma.product.findUniqueOrThrow({ where: { id: productId } })).stock)).toBe(100);
+  });
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
 });

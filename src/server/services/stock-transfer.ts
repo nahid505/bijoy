@@ -240,12 +240,15 @@ export async function deleteStockTransfer(ctx: Ctx, transferId: string) {
     assertUnlocked(transfer);
     await assertNotLocked(tx, ctx.businessId, transfer.date);
 
-    const productIds = [...new Set(transfer.items.map((i) => i.productId))];
+    // the ledger rows may name a product the item lines no longer do
+    const moved = await tx.stockMovement.findMany({ where: { businessId: ctx.businessId, transferId: transfer.id }, select: { productId: true } });
+    const productIds = [...new Set([...transfer.items, ...moved].map((i) => i.productId))];
     await lockProducts(tx, productIds);
 
-    await tx.stockTransfer.delete({
-      where: { id: transfer.id },
-    });
+    // Delete explicitly: the production MySQL tables have no foreign keys, so nothing cascades there
+    await tx.stockMovement.deleteMany({ where: { businessId: ctx.businessId, transferId: transfer.id } });
+    await tx.stockTransferItem.deleteMany({ where: { transferId: transfer.id } });
+    await tx.stockTransfer.delete({ where: { id: transfer.id } });
 
     // Replay products timeline after removing the movements
     await revalueProducts(tx, ctx.businessId, productIds);
@@ -264,6 +267,69 @@ export async function deleteStockTransfer(ctx: Ctx, transferId: string) {
     });
 
     return { success: true };
+  }, TX_OPTIONS);
+}
+
+/**
+ * Ledger rows of transfers that no longer exist (deleted before the rows were removed with them).
+ * A row counts only when it is a transfer movement and its transfer record is missing.
+ */
+export async function findOrphanTransferMovements(db: Tx | typeof prisma, businessId: string) {
+  const rows = await db.stockMovement.findMany({
+    where: { businessId, type: { in: ["TRANSFER_IN", "TRANSFER_OUT"] } },
+    select: { id: true, transferId: true },
+  });
+  const ids = [...new Set(rows.flatMap((r) => (r.transferId ? [r.transferId] : [])))];
+  const alive = new Set((await db.stockTransfer.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((t) => t.id));
+  const orphanIds = rows.filter((r) => !r.transferId || !alive.has(r.transferId)).map((r) => r.id);
+  if (orphanIds.length === 0) return [];
+  return db.stockMovement.findMany({
+    where: { id: { in: orphanIds } },
+    orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+    include: { product: { select: { name: true } }, warehouse: { select: { name: true } } },
+  });
+}
+
+/**
+ * Removes those rows and replays the stock of the products they touched. The removed rows are written to the audit log in
+ * full. `expected` is the number of rows the user saw and confirmed; if it changed meanwhile nothing is deleted.
+ */
+export async function removeOrphanTransferMovements(ctx: Ctx, expected: number) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await findOrphanTransferMovements(tx, ctx.businessId);
+    if (rows.length !== expected) throw new UserError("তালিকা বদলে গেছে — পাতাটি রিফ্রেশ করে আবার দেখুন");
+    if (rows.length === 0) return 0;
+    await assertNotLocked(tx, ctx.businessId, ...rows.map((r) => r.date));
+
+    const productIds = [...new Set(rows.map((r) => r.productId))];
+    await lockProducts(tx, productIds);
+    await tx.stockMovement.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    const transferIds = [...new Set(rows.flatMap((r) => (r.transferId ? [r.transferId] : [])))];
+    await tx.stockTransferItem.deleteMany({ where: { transferId: { in: transferIds } } });
+    await revalueProducts(tx, ctx.businessId, productIds);
+
+    await audit({
+      businessId: ctx.businessId,
+      userId: ctx.userId,
+      action: "DELETE",
+      entity: "StockTransfer",
+      entityId: "orphan-cleanup",
+      details: {
+        removed: rows.map(({ product, warehouse, ...m }) => ({
+          ...m,
+          productName: product.name,
+          warehouseName: warehouse.name,
+          date: m.date.toISOString(),
+          createdAt: m.createdAt.toISOString(),
+          expiryDate: m.expiryDate?.toISOString() ?? null,
+          quantityIn: Number(m.quantityIn),
+          quantityOut: Number(m.quantityOut),
+          unitCost: Number(m.unitCost),
+          value: Number(m.value),
+        })),
+      },
+    });
+    return rows.length;
   }, TX_OPTIONS);
 }
 

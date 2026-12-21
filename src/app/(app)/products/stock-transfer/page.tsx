@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { requirePermission, can } from "@/server/auth";
 import { prisma, num } from "@/lib/db";
 import { round3 } from "@/lib/calc";
+import { formatDate, formatQty } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
-import { listStockTransfers } from "@/server/services/stock-transfer";
+import { findOrphanTransferMovements, listStockTransfers } from "@/server/services/stock-transfer";
 import { businessToday } from "@/server/services/notifications";
 import { StockTransferClient } from "./stock-transfer-client";
+import { OrphanRows } from "./orphan-rows";
 
 export const metadata: Metadata = {
   title: "গুদাম মাল হস্তান্তর",
@@ -40,6 +42,9 @@ export default async function StockTransferPage() {
     }),
     listStockTransfers(businessId, 50),
   ]);
+
+  const canApprove = canManage && (ctx.isOwner || ctx.user.isSuperAdmin);
+  const orphans = canApprove ? await findOrphanTransferMovements(prisma, businessId) : [];
 
   // Build warehouse stock map: key = `${warehouseId}_${productId}`
   const stockMap: Record<string, number> = {};
@@ -89,13 +94,26 @@ export default async function StockTransferPage() {
         ]}
       />
 
+      {orphans.length > 0 && (
+        <OrphanRows
+          rows={orphans.map((m) => ({
+            id: m.id,
+            date: formatDate(m.date),
+            product: m.product.name,
+            warehouse: m.warehouse.name,
+            out: m.type === "TRANSFER_OUT",
+            quantity: formatQty(num(m.quantityIn) || num(m.quantityOut)),
+          }))}
+        />
+      )}
+
       <StockTransferClient
         warehouses={warehouses}
         products={products}
         stockMap={stockMap}
         initialTransfers={initialTransfers}
         canManage={canManage}
-        canApprove={canManage && (ctx.isOwner || ctx.user.isSuperAdmin)}
+        canApprove={canApprove}
         initialDate={initialDate}
       />
     </div>
