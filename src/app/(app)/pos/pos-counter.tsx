@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NumericField } from "@/components/numeric-field";
 import { useToast } from "@/components/toaster";
+import { BarcodeScannerModal, BarcodeScannerView, feedback, type ScanResult } from "@/components/barcode-scanner-modal";
 import { formatMoney, formatQty } from "@/lib/format";
 import { savePosSaleAction } from "@/server/actions/pos";
 
@@ -152,13 +153,61 @@ export function PosCounter({
     return out;
   }, [q, products]);
 
+  const [scanning, setScanning] = useState(false);
+  // mobile scan mode: the camera sits at the top of the page and the cart updates live underneath
+  const [mobileScan, setMobileScan] = useState(false);
+  const [scanLive, setScanLive] = useState(true);
+  const [continuous, setContinuous] = useState(true);
+  const [lastScan, setLastScan] = useState<ScanResult | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  /** A code read by the camera: exact barcode / code only; the camera stays open for the next item. */
+  const addScanned = async (raw: string): Promise<ScanResult> => {
+    const p = byCode.get(raw.trim().toLowerCase());
+    if (!p) {
+      const r = { ok: false, message: `এই বারকোডের কোনো পণ্য পাওয়া যায়নি: ${raw.trim()}` };
+      setLastScan(r);
+      return r;
+    }
+    addProduct(p);
+    toast(`${p.name} যোগ হয়েছে`, "success");
+    const r = { ok: true, message: `${p.name} যোগ হয়েছে` };
+    setLastScan(r);
+    setFlash(p.id);
+    setTimeout(() => setFlash((f) => (f === p.id ? null : f)), 1200);
+    if (!continuous) setTimeout(() => setScanLive(false), 600);
+    return r;
+  };
+  const openCamera = () => {
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      setLastScan(null);
+      setScanLive(true);
+      setMobileScan(true);
+      // bring the camera to the top of the screen (the stat cards above are tall on a phone)
+      setTimeout(() => document.getElementById("pos-scan-top")?.scrollIntoView({ block: "start" }), 80);
+    } else setScanning(true);
+  };
+  const closeMobileScan = () => {
+    setMobileScan(false);
+    focusSearch();
+  };
+  const checkout = () => {
+    setMobileScan(false);
+    setTimeout(() => document.getElementById("pos-payment")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
   const onSearchEnter = () => {
     const s = q.trim();
     if (!s) return;
     const exact = byCode.get(s.toLowerCase());
-    if (exact) return addProduct(exact);
+    if (exact) {
+      feedback(true);
+      toast(`${exact.name} যোগ হয়েছে`, "success");
+      return addProduct(exact);
+    }
     if (matches.length) return addProduct(matches[Math.min(active, matches.length - 1)]);
-    toast("এই বারকোড/নামে কোনো পণ্য পাওয়া যায়নি", "error");
+    feedback(false);
+    toast("এই বারকোডের কোনো পণ্য পাওয়া যায়নি", "error");
+    setQ("");
     focusSearch();
   };
 
@@ -256,8 +305,29 @@ export function PosCounter({
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <section className="card p-3">
-        <div className="relative">
+      <section className={`card p-3 ${mobileScan ? "pb-24" : ""}`}>
+        {mobileScan && (
+          <div id="pos-scan-top" className="sticky top-0 z-30 -mx-3 -mt-3 mb-3 rounded-t-xl border-b border-slate-200 bg-white p-2 shadow-sm">
+            {scanLive ? (
+              <BarcodeScannerView onScan={addScanned} cooldownMs={1500} height={240} showStatus={false} />
+            ) : (
+              <div className="flex h-[240px] items-center justify-center rounded-lg bg-slate-100">
+                <button type="button" className="btn-primary" onClick={() => setScanLive(true)}>📷 পরের পণ্য স্ক্যান করুন</button>
+              </div>
+            )}
+            <div className="mt-2 flex items-center gap-2">
+              <p className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-sm font-semibold ${lastScan ? (lastScan.ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800") : "bg-slate-50 text-slate-500"}`} role="status">
+                {lastScan ? `${lastScan.ok ? "✓" : "⚠"} ${lastScan.message}` : "বারকোড ক্যামেরার সামনে ধরুন"}
+              </p>
+              <label className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
+                <input type="checkbox" checked={continuous} onChange={(e) => { setContinuous(e.target.checked); if (e.target.checked) setScanLive(true); }} />
+                একটানা
+              </label>
+              <button type="button" className="btn-secondary btn-sm shrink-0" onClick={closeMobileScan}>বন্ধ করুন</button>
+            </div>
+          </div>
+        )}
+        <div className="relative flex items-center gap-2">
           <input
             ref={searchRef}
             value={q}
@@ -279,10 +349,13 @@ export function PosCounter({
             }}
             autoComplete="off"
             inputMode="search"
-            className="input h-12 w-full text-lg"
+            className="input h-12 min-w-0 flex-1 text-lg"
             placeholder="বারকোড স্ক্যান করুন বা পণ্যের নাম / কোড লিখুন (F2)"
             aria-label="পণ্য খুঁজুন"
           />
+          <button type="button" className="btn-secondary h-12 shrink-0 whitespace-nowrap px-3 font-semibold" onClick={openCamera} aria-label="ক্যামেরা দিয়ে স্ক্যান">
+            📷 ক্যামেরা
+          </button>
           {q.trim() && matches.length > 0 && (
             <ul className="absolute z-20 mt-1 max-h-80 w-full overflow-auto rounded-md border border-slate-200 bg-white shadow-lg" role="listbox">
               {matches.map((p, i) => (
@@ -303,8 +376,34 @@ export function PosCounter({
             </ul>
           )}
         </div>
+        {scanning && <BarcodeScannerModal cooldownMs={1500} onScan={addScanned} onClose={() => { setScanning(false); focusSearch(); }} />}
 
-        <div className="mt-3 overflow-x-auto">
+        {mobileScan && (
+          <ul className="mt-3 space-y-2">
+            {rows.length === 0 && <li className="py-8 text-center text-sm text-slate-400">কার্ট খালি — পণ্য স্ক্যান করুন</li>}
+            {rows.map(({ l, p, price, total: lt }) => (
+              <li key={l.key} className={`rounded-lg border p-2.5 transition ${flash === l.productId ? "border-emerald-400 bg-emerald-50 ring-2 ring-emerald-300" : "border-slate-200 bg-white"}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{p?.name ?? "?"}</p>
+                    <p className="text-xs text-slate-500">{money(l.pack && p ? price * p.packSize : price)}{l.pack ? " / প্যাক" : ""}</p>
+                  </div>
+                  <button type="button" onClick={() => remove(l.key)} className="shrink-0 px-1 text-slate-400 hover:text-red-600" aria-label="মুছুন">✕</button>
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <div className="flex items-center gap-1">
+                    <button type="button" className="btn-secondary h-9 w-9 text-lg" aria-label="কমান" onClick={() => (n0(l.qty) <= 1 ? remove(l.key) : patch(l.key, { qty: n0(l.qty) - 1 }))}>−</button>
+                    <span className="w-12 text-center text-base font-bold tabular-nums">{formatQty(n0(l.qty))}</span>
+                    <button type="button" className="btn-secondary h-9 w-9 text-lg" aria-label="বাড়ান" onClick={() => patch(l.key, { qty: n0(l.qty) + 1 })}>+</button>
+                  </div>
+                  <span className="text-sm font-bold tabular-nums">{money(lt)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className={`mt-3 overflow-x-auto ${mobileScan ? "hidden" : ""}`}>
           <table className="table w-full min-w-[40rem] text-sm">
             <thead>
               <tr>
@@ -369,7 +468,17 @@ export function PosCounter({
         </p>
       </section>
 
-      <aside className="card h-fit space-y-3 p-4 xl:sticky xl:top-4">
+      {mobileScan && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
+          <div>
+            <p className="text-xs text-slate-500">{lineCount} আইটেম · {formatQty(itemCount)} পিস</p>
+            <p className="text-lg font-bold tabular-nums">{money(total)}</p>
+          </div>
+          <button type="button" className="btn-primary h-11 px-5 font-bold" onClick={checkout} disabled={!cart.length}>চেকআউট / পেমেন্ট</button>
+        </div>
+      )}
+
+      <aside id="pos-payment" className="card h-fit space-y-3 p-4 xl:sticky xl:top-4">
         <div className="flex items-center justify-between text-sm">
           <span className="text-slate-500">
             {lineCount} আইটেম · {formatQty(itemCount)} পিস

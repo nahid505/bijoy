@@ -11,6 +11,8 @@ import { EntryDateInput } from "./entry-date-input";
 import { ActionForm, FieldError, SubmitButton, useFormCtx, type FormAction } from "./forms";
 import { SearchableAccountSelect, type AccountItem } from "./account-select";
 import { useT } from "./lang";
+import { BarcodeScannerModal, feedback, type ScanResult } from "./barcode-scanner-modal";
+import { useToast } from "./toaster";
 import {
   BatchCell,
   nextKey,
@@ -225,7 +227,38 @@ export function TradeVoucherForm({
     return list.slice(0, 36);
   }, [productGrid, q, selectedCategory, products]);
 
-  function addProductFromGrid(p: ProductOption) {
+  const [scanning, setScanning] = useState(false);
+  const toast = useToast();
+  const scanRef = useRef<HTMLInputElement>(null);
+  const [scanText, setScanText] = useState("");
+  // USB / Bluetooth scanners type the code and press Enter: add the product, clear the box, keep it focused for the next one
+  async function onScanEnter() {
+    const code = scanText.trim();
+    if (!code) return;
+    setScanText("");
+    scanRef.current?.focus();
+    const r = await addScanned(code);
+    feedback(r.ok);
+    toast(r.ok ? r.message : t("এই বারকোডের কোনো পণ্য পাওয়া যায়নি"), r.ok ? "success" : "error");
+    scanRef.current?.focus();
+  }
+  /** A scanned barcode / product code → the product (this form's list first, then the server) → one more on the invoice. */
+  async function addScanned(raw: string): Promise<ScanResult> {
+    const s = raw.trim().toLowerCase();
+    const same = (p: ProductOption) => p.barcode?.toLowerCase() === s || p.code?.toLowerCase() === s;
+    let pick: ProductOption | undefined = [...productMap.values()].find(same);
+    if (!pick) {
+      try {
+        const res = await fetch(`/api/lookup/products?q=${encodeURIComponent(raw.trim())}${book === "depot" ? "&book=depot" : ""}`, { cache: "no-store" });
+        if (res.ok) pick = ((await res.json()).items as ProductOption[]).find(same);
+      } catch { /* offline: handled below */ }
+    }
+    if (!pick) return { ok: false, message: t("এই কোডের কোনো পণ্য পাওয়া যায়নি: {0}", { 0: raw.trim() }) };
+    addProductFromGrid(pick, false);
+    return { ok: true, message: t("{0} যোগ হয়েছে", { 0: pick.name }) };
+  }
+
+  function addProductFromGrid(p: ProductOption, focusSearch = true) {
     remember(p);
     setLines((ls) => {
       if (ls.length === 1 && !ls[0].productId) {
@@ -269,7 +302,7 @@ export function TradeVoucherForm({
       ];
     });
     setQ("");
-    searchRef.current?.focus();
+    if (focusSearch) searchRef.current?.focus();
   }
 
   const compatibleUnits = (productId: string) => {
@@ -469,12 +502,21 @@ export function TradeVoucherForm({
                   const s = q.trim().toLowerCase();
                   const exact = products.find((p) => p.barcode?.toLowerCase() === s || p.code?.toLowerCase() === s);
                   const pick = exact ?? (results.length === 1 ? results[0] : undefined);
-                  if (pick) addProductFromGrid(pick);
+                  if (pick) {
+                    feedback(true);
+                    toast(t("{0} যোগ হয়েছে", { 0: pick.name }), "success");
+                    addProductFromGrid(pick);
+                  } else if (s && results.length === 0) {
+                    feedback(false);
+                    toast(t("এই বারকোডের কোনো পণ্য পাওয়া যায়নি"), "error");
+                    setQ("");
+                  }
                 }}
                 aria-label={t("পণ্য খুঁজুন")}
               />
 
               <div className="flex items-center gap-1.5">
+                <button type="button" className="btn-secondary" onClick={() => setScanning(true)}>📷 {t("ক্যামেরা দিয়ে স্ক্যান")}</button>
                 <select
                   className="input w-auto font-medium"
                   value={selectedCategory}
@@ -751,6 +793,7 @@ export function TradeVoucherForm({
           <div className="panel-head flex-wrap">
             <h2 className="panel-title">{t("পণ্য")}</h2>
             <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-secondary btn-sm" onClick={() => setScanning(true)}>📷 {t("ক্যামেরা দিয়ে স্ক্যান")}</button>
               {kind === "SALES" && (
                 <select className="input w-auto py-1 text-xs" value={priceMode} onChange={(e) => setPriceMode(e.target.value as "retail" | "wholesale")} aria-label={t("মূল্য ধরন")}>
                   <option value="retail">{t("খুচরা মূল্য")}</option>
@@ -758,6 +801,23 @@ export function TradeVoucherForm({
                 </select>
               )}
             </div>
+          </div>
+          <div className="border-b border-rule px-4 py-3">
+            <input
+              ref={scanRef}
+              autoFocus
+              value={scanText}
+              onChange={(e) => setScanText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                void onScanEnter();
+              }}
+              autoComplete="off"
+              className="input w-full text-base"
+              placeholder={`▮▮ ${t("বারকোড স্ক্যানার দিয়ে স্ক্যান করুন (বা কোড লিখে Enter চাপুন)")}`}
+              aria-label={t("বারকোড স্ক্যান")}
+            />
           </div>
           <div className="w-full overflow-x-auto pb-2">
             <table className="table min-w-[680px] w-full border-collapse">
@@ -895,6 +955,7 @@ export function TradeVoucherForm({
       </div>
 
       <Footer cancelHref={cancelHref} label="ভাউচার সংরক্ষণ করুন" extra={<SubmitThenPrint label={kind === "SALES" ? "সংরক্ষণ ও ইনভয়েস প্রিন্ট" : "সংরক্ষণ ও প্রিন্ট"} />} />
+      {scanning && <BarcodeScannerModal onScan={addScanned} onClose={() => setScanning(false)} />}
     </ActionForm>
   );
 }
