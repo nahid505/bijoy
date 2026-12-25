@@ -25,6 +25,9 @@ export function feedback(ok: boolean) {
 
 export interface ScanResult { ok: boolean; message: string }
 
+/** Resolves when the previous scanner has released the camera; a new one waits for it. */
+let cameraReleased: Promise<unknown> = Promise.resolve();
+
 /**
  * Camera scanner for barcodes and QR codes (back camera). It stays open so several items can be scanned one after another;
  * the same code is ignored for a moment so one scan does not add the item twice. `onScan` returns what to show.
@@ -34,6 +37,8 @@ export function BarcodeScannerView({ onScan, cooldownMs = 3000, height, showStat
   const [status, setStatus] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(true);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const regionId = useId().replace(/:/g, "") + "-scan";
   const handler = useRef(onScan);
   handler.current = onScan;
@@ -55,7 +60,7 @@ export function BarcodeScannerView({ onScan, cooldownMs = 3000, height, showStat
     const shutdown = (s: import("html5-qrcode").Html5Qrcode) => {
       const clear = () => { try { s.clear(); } catch { /* already cleared */ } };
       try {
-        if (started) s.stop().catch(() => {}).finally(clear);
+        if (started) cameraReleased = s.stop().catch(() => {}).finally(clear);
         else clear();
       } catch {
         clear();
@@ -67,6 +72,7 @@ export function BarcodeScannerView({ onScan, cooldownMs = 3000, height, showStat
     (async () => {
       try {
         const { Html5Qrcode, Html5QrcodeSupportedFormats: F } = await import("html5-qrcode");
+        await cameraReleased;
         if (stopped) return;
         scanner = new Html5Qrcode(regionId, {
           verbose: false,
@@ -98,15 +104,29 @@ export function BarcodeScannerView({ onScan, cooldownMs = 3000, height, showStat
         else setStarting(false);
       } catch (e) {
         if (stopped) return;
-        const name = (e as { name?: string })?.name ?? "";
+        // html5-qrcode rejects with a plain string ("... NotAllowedError : Permission denied"), getUserMedia with a DOMException
+        const err = e as { name?: string; message?: string };
+        const name = err?.name ?? "";
+        const raw = typeof e === "string" ? e : `${name}: ${err?.message ?? ""}`;
+        let permission = "unknown";
+        try {
+          permission = (await navigator.permissions.query({ name: "camera" as PermissionName })).state;
+        } catch { /* this browser cannot be asked about the camera */ }
+        const policy = (document as Document & { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
+        const info = `${raw} · permission: ${permission}${policy && !policy.allowsFeature("camera") ? " · blocked by Permissions-Policy" : ""}`;
+        console.warn("camera start failed:", info);
+        if (stopped) return;
+        setDetail(info);
         setError(
           !window.isSecureContext
             ? "ক্যামেরা শুধু নিরাপদ (https) সংযোগে চালু হয় — সাইটটি https দিয়ে খুলুন"
-            : /NotAllowed|Permission/i.test(name + String(e))
+            : /NotAllowed|Permission|Security/i.test(raw)
               ? "ক্যামেরার অনুমতি দেওয়া হয়নি — ব্রাউজারের সেটিংসে ক্যামেরা চালু করুন"
-              : /NotFound|Devices/i.test(name + String(e))
+              : /NotFound|DevicesNotFound/i.test(raw)
                 ? "কোনো ক্যামেরা পাওয়া যায়নি"
-                : "ক্যামেরা চালু করা যায়নি — আবার চেষ্টা করুন",
+                : /NotReadable|TrackStart/i.test(raw)
+                  ? "ক্যামেরা অন্য কোনো অ্যাপ বা ট্যাবে চালু আছে — সেটি বন্ধ করে আবার চেষ্টা করুন"
+                  : "ক্যামেরা চালু করা যায়নি — আবার চেষ্টা করুন",
         );
         setStarting(false);
       }
@@ -118,12 +138,23 @@ export function BarcodeScannerView({ onScan, cooldownMs = 3000, height, showStat
       // still starting: the start() continuation above shuts it down once the camera is up
       if (scanner && started) shutdown(scanner);
     };
-  }, []);
+  }, [attempt]);
+
+  const retry = () => {
+    setError(null);
+    setDetail(null);
+    setStarting(true);
+    setAttempt((n) => n + 1);
+  };
 
   return (
     <div>
       {error ? (
-        <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">{t(error)}</p>
+        <div className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">
+          <p>{t(error)}</p>
+          {detail && <p className="mt-1 break-words font-mono text-[11px] font-normal text-red-600" translate="no">{detail}</p>}
+          <button type="button" className="btn-secondary btn-sm mt-2" onClick={retry}>{t("আবার চেষ্টা করুন")}</button>
+        </div>
       ) : (
         <>
           <div
