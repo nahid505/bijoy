@@ -84,6 +84,8 @@ export const TENANT_SCOPED_MODELS = new Set([
   "CompanyDepotCommission",
   "CompanyDepotExpense",
   "CompanyDepotSetting",
+  "OnlineOrder",
+  "StoreInquiry",
 ]);
 
 /**

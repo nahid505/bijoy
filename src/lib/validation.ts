@@ -230,7 +230,11 @@ export const productSchema = z.object({
   warehouseId: optionalId.optional(),
   openingWarehouseId: optionalId.optional(),
   trackBatch: z.boolean().default(false),
-}).refine((p) => p.depotCommissionType !== "PERCENT" || (p.depotCommissionRate ?? 0) <= 100, { path: ["depotCommissionRate"], message: "শতাংশ ১০০-এর বেশি হতে পারে না" });
+  // public /shop page — absent = unchanged; publicPrice null = use the sale price
+  isPublic: z.boolean().optional(),
+  publicPrice: money.nullable().optional(),
+  publicStock: nonNegQty.optional(),
+}).refine((p) => !p.isPublic || (p.publicPrice ?? 0) > 0, { path: ["publicPrice"], message: "পাবলিক পেজে দেখাতে পাবলিক রেট দিন" }).refine((p) => p.depotCommissionType !== "PERCENT" || (p.depotCommissionRate ?? 0) <= 100, { path: ["depotCommissionRate"], message: "শতাংশ ১০০-এর বেশি হতে পারে না" });
 export type ProductInput = z.infer<typeof productSchema>;
 
 export const nameSchema = z.object({ name: requiredText("নাম", 100) });

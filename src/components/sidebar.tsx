@@ -11,6 +11,8 @@ export interface SidebarEntry {
   label: string;
   icon: string;
   href?: string;
+  /** a count shown beside the label (new items) */
+  badge?: number;
   children?: { href: string; label: string; icon?: string }[];
   /** emphasised and open by default (e.g. the depot menu) */
   highlight?: boolean;
@@ -59,7 +61,8 @@ function NavTree({ entries, onNavigate }: { entries: SidebarEntry[]; onNavigate?
                   className={`flex items-center gap-2.5 rounded-md px-3 py-2 transition-colors ${active ? "bg-brand-600 font-semibold text-white" : "text-ink-100 hover:bg-white/8 hover:text-white"}`}
                 >
                   <Icon d={e.icon} />
-                  {e.label}
+                  <span className="flex-1">{e.label}</span>
+                  {!!e.badge && <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{e.badge > 99 ? "99+" : e.badge}</span>}
                 </Link>
               </li>
             );
@@ -197,9 +200,10 @@ export function MobileNav({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex flex-1 min-w-[64px] flex-col items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-2 text-center text-ink-200 transition-all hover:bg-ink-800/60 hover:text-white"
+          className="relative flex flex-1 min-w-[64px] flex-col items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-2 text-center text-ink-200 transition-all hover:bg-ink-800/60 hover:text-white"
           aria-label={t("মেনু")}
         >
+          {entries.some((e) => e.badge) && <span className="absolute right-3 top-1 h-2.5 w-2.5 rounded-full bg-red-600" aria-hidden />}
           <Icon d="M4 6h16M4 12h16M4 18h16" className="h-6 w-6 shrink-0" />
           <span className="text-xs sm:text-sm font-medium tracking-wide truncate">{t("মেনু")}</span>
         </button>

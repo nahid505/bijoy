@@ -249,6 +249,9 @@ model Business {
   cdCommissions        CompanyDepotCommission[]
   cdExpenses           CompanyDepotExpense[]
   cdSetting            CompanyDepotSetting?
+  storeSetting         StoreSetting?
+  onlineOrders         OnlineOrder[]
+  storeInquiries       StoreInquiry[]
   periodClosings       PeriodClosing[]
   businessPartners     BusinessPartner[]
   profitClosings       ProfitClosing[]
@@ -848,6 +851,12 @@ model Product {
   depotCommissionType DepotCommissionType @default(FIXED)
   /// depot (dealership) product: only in depot-book vouchers and /depot/products; never in general sales, POS or stock
   isDepotProduct      Boolean             @default(false)
+  /// shown on the public /shop page (no login), with its own online rate and quantity — never the books' ones
+  isPublic            Boolean             @default(false)
+  publicPrice         Decimal?            @db.Decimal(14, 2)
+  /// how much can still be ordered online (base unit); an order reserves it, a cancelled order returns it
+  publicStock         Decimal?            @default(0) @db.Decimal(14, 3)
+  image               ProductImage?
   wholesalePrice      Decimal             @default(0) @db.Decimal(14, 2)
   minStock            Decimal             @default(0) @db.Decimal(14, 3)
   openingStock        Decimal             @default(0) @db.Decimal(14, 3)
@@ -879,6 +888,7 @@ model Product {
   @@index([businessId, name])
   @@index([businessId, categoryId])
   @@index([businessId, isDepotProduct])
+  @@index([businessId, isPublic])
 }
 
 enum DepotCommissionType {
@@ -3323,4 +3333,94 @@ model CompanyDepotSetting {
   cashAccountId String?  @db.Text
   updatedById   String?  @db.Text
   updatedAt     DateTime @updatedAt
+}
+
+// ───────────────────────────── online store (public /shop) ─────────────────────────────
+
+enum OnlineOrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum OnlinePayMethod {
+  COD
+  BKASH
+  NAGAD
+}
+
+/// the business whose products /shop sells (only the platform owner may switch a store on; one at a time)
+model StoreSetting {
+  businessId  String   @id
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  enabled     Boolean  @default(false)
+  /// the name shoppers see; null = the business name
+  storeName   String?  @db.Text
+  phone       String?  @db.Text
+  whatsapp    String?  @db.Text
+  bkashNumber String?  @db.Text
+  nagadNumber String?  @db.Text
+  intro       String?  @db.Text
+  updatedAt   DateTime @updatedAt
+
+  @@index([enabled])
+}
+
+/// a small product picture as a data URL, apart from Product so product lists stay light
+model ProductImage {
+  productId String   @id
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  data      String   @db.MediumText
+  updatedAt DateTime @updatedAt
+}
+
+model OnlineOrder {
+  id              String            @id @default(cuid())
+  businessId      String
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orderNo         String
+  customerName    String            @db.Text
+  customerPhone   String            @db.Text
+  customerAddress String            @db.Text
+  note            String?           @db.Text
+  status          OnlineOrderStatus @default(PENDING)
+  paymentMethod   OnlinePayMethod   @default(COD)
+  totalAmount     Decimal           @db.Decimal(14, 2)
+  /// the sales voucher this order was turned into
+  voucherId       String?           @unique
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  items           OnlineOrderItem[]
+
+  @@unique([businessId, orderNo])
+  @@index([businessId, status, createdAt])
+}
+
+model OnlineOrderItem {
+  id          String      @id @default(cuid())
+  orderId     String
+  order       OnlineOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String      @db.Text // no relation: the order keeps its own name / price even if the product goes
+  productName String      @db.Text
+  unitName    String      @db.Text
+  quantity    Decimal     @db.Decimal(14, 3)
+  price       Decimal     @db.Decimal(14, 2)
+  amount      Decimal     @db.Decimal(14, 2)
+
+  @@index([orderId])
+}
+
+model StoreInquiry {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String   @db.Text
+  phone      String   @db.Text
+  message    String   @db.Text
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, isRead, createdAt])
 }

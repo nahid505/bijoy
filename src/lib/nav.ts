@@ -131,6 +131,7 @@ export const NAV: NavEntry[] = [
       { href: "/company-depot/reports/profit-loss", label: "কমিশন বনাম ব্যয় লাভ-ক্ষতি রিপোর্ট", permission: COMPANY_DEPOT_ACCESS.view },
     ],
   },
+  { key: "online-orders", label: "অনলাইন অর্ডার", icon: I.store, href: "/online-orders", permission: "sales:view" },
   { key: "pos", label: "সুপারশপ POS", icon: I.receipt, href: "/pos", permission: ["pos:sell", "pos:manage", "pos:reports"], module: "SUPERSHOP" },
   {
     key: "transactions",
@@ -311,6 +312,7 @@ export const NAV_LABEL_EN: Record<string, string> = {
   "ভুষি ও কুঁড়া বিক্রয়": "Byproduct Sales",
   "মিল ভাড়া ও যাবতীয় খরচ": "Mill Rent & Expenses",
   "সেটিংস ও হিসাবরক্ষক নির্ধারণ": "Settings & Accountant",
+  "অনলাইন অর্ডার": "Online Orders",
 };
 
 export const MOBILE_TABS = [

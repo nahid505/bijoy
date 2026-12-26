@@ -207,12 +207,26 @@ async function saveProductFrom(kind: "GENERAL" | "DEPOT", id: string | null, fd:
     let ctx = await assertPermission([...DEPOT_ACCESS.products]);
     // the switch is on the form only in depot businesses; absent = new depot-form product is a depot product, else unchanged
     const flag = fd.get("depotFlag") ? fd.get("isDepotProduct") === "on" : !id && kind === "DEPOT" ? true : undefined;
-    const input = productSchema.parse({ ...formToObject(fd), trackBatch: fd.get("trackBatch") === "on", isDepotProduct: flag });
+    const fields = formToObject(fd);
+    // the public-store fields are on the form only where a store exists (shopFields marks them present)
+    const shop = fd.get("shopFields") === "1";
+    const input = productSchema.parse({
+      ...fields, trackBatch: fd.get("trackBatch") === "on", isDepotProduct: flag,
+      isPublic: shop ? fd.get("isPublic") === "on" : undefined,
+      publicPrice: shop ? (fields.publicPrice?.trim() ? fields.publicPrice : null) : undefined,
+      // written only when changed on the form, so saving an old page does not undo orders taken meanwhile
+      publicStock: shop && fields.publicStock !== fields.publicStockWas ? fields.publicStock?.trim() || "0" : undefined,
+    });
+    const image = shop ? String(fd.get("shopImage") ?? "") : "";
+    if (image && image !== "remove" && (image.length > 400_000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))) throw new UserError("ছবিটি নেওয়া যায়নি — অন্য ছবি দিন");
     const before = id ? await productFlag(ctx.business.id, id) : kind === "DEPOT";
     ctx = await assertPermission(productPermission(before)); // the product as it is now …
     if (input.isDepotProduct !== undefined && input.isDepotProduct !== before) ctx = await assertPermission(productPermission(input.isDepotProduct)); // … and what it becomes
     if (input.isDepotProduct && !isDepot(ctx.business.businessType)) throw new UserError("ডিপো পণ্য শুধু ডিপো ব্যবসায় রাখা যায়");
     const productId = await saveProduct(ctx.svc, input, id ?? undefined);
+    // the product is this business's (saveProduct checked it)
+    if (image === "remove") await prisma.productImage.deleteMany({ where: { productId } });
+    else if (image) await prisma.productImage.upsert({ where: { productId }, create: { productId, data: image }, update: { data: image } });
     const after = input.isDepotProduct ?? before;
     await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: id ? "UPDATE" : "CREATE", entity: "Product", entityId: productId, details: { name: input.name, openingStock: input.openingStock, warehouseId: input.warehouseId, ...(after ? { depotProduct: true } : {}), ...(after !== before ? { movedTo: after ? "DEPOT" : "GENERAL" } : {}) } });
     return { productId, after };

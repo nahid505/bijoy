@@ -21,6 +21,8 @@ import { unreadCount, visibleKinds } from "@/server/services/notifications";
 import { isRestricted, notificationScopeWhere } from "@/server/party-scope";
 import { reportOpenFor, reportSlugForPath } from "@/server/reports/registry";
 import { getRentedMillSettings } from "@/lib/rented-mill";
+import { newStoreCount } from "@/server/services/online-store";
+import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +84,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const moduleOn = (m?: BusinessModule) => !m || modules.has(m);
   const allowed = (p?: Parameters<typeof hasPermission>[1], href?: string) => (!p || hasPermission(ctx.permissions, p)) && (!href || (featureOn(href) && reportOk(href)));
 
+  // "অনলাইন অর্ডার": for the business with a store (and for the platform owner, to set one up)
+  const hasStore = !!(await prisma.storeSetting.findUnique({ where: { businessId: ctx.business.id }, select: { businessId: true } }));
+  const showStore = (hasStore || ctx.user.isSuperAdmin) && !isRestricted(ctx);
+  const storeBadge = showStore && hasStore && hasPermission(ctx.permissions, "sales:view") ? await newStoreCount(ctx.business.id) : 0;
+
   const rentedMillNav = NAV.find((e) => e.key === "rented-mill");
   const accountNav = NAV.find((e) => e.key === "account");
 
@@ -118,12 +125,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           : []),
       ]
     : NAV.flatMap((e): SidebarEntry[] => {
-        if (!moduleOn(e.module)) return [];
+        if (!moduleOn(e.module) || (e.key === "online-orders" && !showStore)) return [];
         if (e.children) {
           const children = e.children.filter((c) => moduleOn(c.module) && !(c.hiddenWithModule && modules.has(c.hiddenWithModule)) && allowed(c.permission, c.href)).map(({ href, label, icon }) => ({ href, label: navLabel(label), icon }));
           return children.length ? [{ key: e.key, label: navLabel(e.label), icon: e.icon, children, highlight: e.highlight }] : [];
         }
-        return allowed(e.permission, e.href) ? [{ key: e.key, label: navLabel(e.label), icon: e.icon, href: e.href }] : [];
+        return allowed(e.permission, e.href) ? [{ key: e.key, label: navLabel(e.label), icon: e.icon, href: e.href, ...(e.key === "online-orders" ? { badge: storeBadge } : {}) }] : [];
       });
 
   const tabs = isRentedMillRestricted

@@ -316,6 +316,9 @@ export async function ProductEditPage({ id, kind = "GENERAL" }: { id: string | n
     : null;
   const defaultWarehouse = warehouses.find((w) => w.isDefault) ?? warehouses[0];
   const initialWarehouseId = openingVoucher?.warehouseId ?? defaultWarehouse?.id ?? "";
+  // "পাবলিক পেজে দেখান": where this business has a store, and for the platform owner (who sets one up)
+  const showShop = !depot && (ctx.user.isSuperAdmin || !!(await prisma.storeSetting.findUnique({ where: { businessId }, select: { businessId: true } })));
+  const shopImage = showShop && pr ? (await prisma.productImage.findUnique({ where: { productId: pr.id }, select: { data: true } }))?.data ?? null : null;
   return (
     <>
       <PageHeader
@@ -334,6 +337,7 @@ export async function ProductEditPage({ id, kind = "GENERAL" }: { id: string | n
           warehouses={warehouses}
           hasTransactions={hasTransactions}
           showDepotFlag={isDepot(ctx.business.businessType)}
+          showShop={showShop}
           cancelHref={pr ? `${base}/${pr.id}` : base}
           defaults={
             pr
@@ -345,6 +349,10 @@ export async function ProductEditPage({ id, kind = "GENERAL" }: { id: string | n
                   warehouseId: initialWarehouseId,
                   trackBatch: pr.trackBatch,
                   packSize: num(pr.packSize) || 24,
+                  isPublic: pr.isPublic,
+                  publicPrice: pr.publicPrice === null ? null : num(pr.publicPrice),
+                  publicStock: num(pr.publicStock ?? 0),
+                  shopImage,
                 }
               : {
                   warehouseId: initialWarehouseId,

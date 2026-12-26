@@ -6,6 +6,7 @@ import { ActionForm, Field, SubmitButton, type FormAction } from "@/components/f
 import { commissionPerUnit, COMMISSION_TYPE_LABELS, type DepotCommissionType } from "@/lib/depot";
 import { formatMoney } from "@/lib/format";
 import { useT } from "@/components/lang";
+import { ShopFields } from "./shop-fields";
 
 export interface ProductDefaults {
   name?: string;
@@ -26,6 +27,11 @@ export interface ProductDefaults {
   warehouseId?: string;
   trackBatch?: boolean;
   packSize?: number;
+  isPublic?: boolean;
+  publicPrice?: number | null;
+  publicStock?: number | null;
+  /** the store picture now saved, as a data URL */
+  shopImage?: string | null;
 }
 
 /**
@@ -44,6 +50,7 @@ export function ProductForm({
   hasTransactions,
   variant = "general",
   showDepotFlag = false,
+  showShop = false,
   currency = "৳",
 }: {
   action: FormAction;
@@ -56,6 +63,8 @@ export function ProductForm({
   hasTransactions?: boolean;
   variant?: "general" | "depot";
   showDepotFlag?: boolean;
+  /** the business has an online store: "পাবলিক পেজে দেখান" */
+  showShop?: boolean;
   currency?: string;
 }) {
   const t = useT();
@@ -170,6 +179,8 @@ export function ProductForm({
           {hasTransactions && defaults.isDepotProduct && <input type="hidden" name="isDepotProduct" value="on" />}
         </fieldset>
       )}
+
+      {showShop && !depot && <ShopFields isPublic={defaults.isPublic} publicPrice={defaults.publicPrice} publicStock={defaults.publicStock} image={defaults.shopImage} />}
 
       <fieldset className="border-t border-rule pt-4">
         <legend className="mb-2 text-sm font-semibold text-ink-800">{t("ব্যাচ ও মেয়াদ")}</legend>

@@ -19,7 +19,7 @@ const root = process.cwd();
 const src = readFileSync(join(root, "prisma", "schema.prisma"), "utf8").replace(/\r\n/g, "\n");
 const target = join(root, "prisma", "mysql", "schema.prisma");
 
-const MEDIUM_TEXT = new Set(["Business.logo"]);
+const MEDIUM_TEXT = new Set(["Business.logo", "ProductImage.data"]);
 const lines = src.split("\n");
 
 // 1. which fields of each model are keys / indexed / relation scalars (must stay VARCHAR)
