@@ -67,6 +67,43 @@ export async function publicImage(productId: string) {
   return p?.image?.data ?? null;
 }
 
+export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+/** The type is read from the file's first bytes, never from its name or the browser's claim. */
+function imageType(b: Buffer) {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
+async function ownProduct(businessId: string, productId: string) {
+  const p = await prisma.product.findFirst({ where: { id: productId, businessId, isDepotProduct: false }, select: { id: true } });
+  if (!p) throw new UserError("পণ্য পাওয়া যায়নি");
+}
+
+/** A product's picture for the dashboard, whether or not it is on /shop. */
+export async function productImageData(businessId: string, productId: string) {
+  const p = await prisma.product.findFirst({ where: { id: productId, businessId }, select: { image: { select: { data: true } } } });
+  return p?.image?.data ?? null;
+}
+
+/** Returns the picture's version, used to get past the browser's cache. */
+export async function saveProductImage(businessId: string, productId: string, bytes: Buffer) {
+  if (bytes.length > MAX_IMAGE_BYTES) throw new UserError("ছবি সর্বোচ্চ ৩ MB");
+  const type = imageType(bytes);
+  if (!type) throw new UserError("শুধু JPG, PNG বা WEBP ছবি দিন");
+  await ownProduct(businessId, productId);
+  const data = `data:${type};base64,${bytes.toString("base64")}`;
+  const saved = await prisma.productImage.upsert({ where: { productId }, create: { productId, data }, update: { data }, select: { updatedAt: true } });
+  return saved.updatedAt.getTime();
+}
+
+export async function removeProductImage(businessId: string, productId: string) {
+  await ownProduct(businessId, productId);
+  await prisma.productImage.deleteMany({ where: { productId } });
+}
+
 const text = (label: string, max: number, min = 1) => z.string({ required_error: `${label} দিন` }).trim().min(min, `${label} দিন`).max(max, `${label} খুব বড়`);
 const phone = z.string().max(30).transform((v, c) => {
   const m = normalizeBdMobile(v);

@@ -4,7 +4,7 @@ import { createBusiness } from "@/server/services/bootstrap";
 import type { Ctx } from "@/server/services/accounting";
 import { saveProduct } from "@/server/services/master";
 import { productSchema } from "@/lib/validation";
-import { convertOrderToSale, getPublicStore, placeOrder, publicImage, publicProducts, saveListing, sendInquiry, setOrderStatus } from "@/server/services/online-store";
+import { convertOrderToSale, getPublicStore, placeOrder, publicImage, publicProducts, productImageData, removeProductImage, saveListing, saveProductImage, sendInquiry, setOrderStatus } from "@/server/services/online-store";
 
 const run = process.env.TEST_DATABASE_URL || process.env.TEST_MYSQL_URL ? describe : describe.skip;
 
@@ -88,5 +88,17 @@ run("Online store", () => {
 
   it("needs a public rate to list a product", async () => {
     await expect(saveListing(ctx.businessId, hidden, { isPublic: true, publicPrice: null })).rejects.toThrow(/পাবলিক রেট/);
+  });
+
+  it("keeps only real JPG / PNG / WEBP pictures, for the business's own products", async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    await expect(saveProductImage(ctx.businessId, shown, Buffer.from("<svg onload=alert(1)>"))).rejects.toThrow(/JPG/);
+    await expect(saveProductImage(ctx.businessId, shown, Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)]))).rejects.toThrow(/৩ MB/);
+    await expect(saveProductImage("another-business", shown, png)).rejects.toThrow(/পাওয়া যায়নি/);
+    await saveProductImage(ctx.businessId, shown, png);
+    expect(await productImageData(ctx.businessId, shown)).toMatch(/^data:image\/png;base64,/);
+    expect((await publicProducts(ctx.businessId))[0].image).toContain(shown);
+    await removeProductImage(ctx.businessId, shown);
+    expect((await publicProducts(ctx.businessId))[0].image).toBeNull();
   });
 });

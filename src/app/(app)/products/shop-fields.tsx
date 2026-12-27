@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useT } from "@/components/lang";
 
 /** Shrinks a chosen picture to at most 700px JPEG, so it is small enough to keep in the database. */
-async function shrink(file: File): Promise<string> {
+export async function shrink(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 700 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
