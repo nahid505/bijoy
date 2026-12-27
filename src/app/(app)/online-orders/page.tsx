@@ -33,7 +33,7 @@ export default async function OnlineOrdersPage({ searchParams }: { searchParams:
         where: { businessId, isDepotProduct: false, isActive: true },
         orderBy: [{ isPublic: "desc" }, { name: "asc" }],
         take: 1000,
-        select: { id: true, name: true, isPublic: true, publicPrice: true, publicStock: true, unit: { select: { name: true } }, image: { select: { updatedAt: true } } },
+        select: { id: true, name: true, isPublic: true, publicPrice: true, publicStock: true, publicUnit: true, unit: { select: { name: true } }, image: { select: { updatedAt: true } } },
       })
     : [];
 
@@ -99,7 +99,7 @@ export default async function OnlineOrdersPage({ searchParams }: { searchParams:
 
       {canList && (
         <StoreListings
-          products={products.map((p) => ({ id: p.id, name: p.name, unit: p.unit.name, isPublic: p.isPublic, price: p.publicPrice === null ? null : num(p.publicPrice), stock: num(p.publicStock ?? 0), image: p.image?.updatedAt.getTime() ?? null }))}
+          products={products.map((p) => ({ id: p.id, name: p.name, unit: p.unit.name, publicUnit: p.publicUnit, isPublic: p.isPublic, price: p.publicPrice === null ? null : num(p.publicPrice), stock: num(p.publicStock ?? 0), image: p.image?.updatedAt.getTime() ?? null }))}
         />
       )}
 

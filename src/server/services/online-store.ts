@@ -9,7 +9,7 @@ import { computeTotals, lineAmount, round3 } from "@/lib/calc";
 import { normalizeBdMobile } from "@/lib/mobile";
 import { normalizeNumericInput } from "@/lib/digits";
 import { UserError } from "@/lib/errors";
-import { DEFAULT_STORE_NAME, MAX_CART_LINES, MAX_QUANTITY, NEXT_STATUSES, PAY_METHODS, PAY_METHOD_LABELS, type OrderStatus } from "@/lib/store";
+import { DEFAULT_STORE_NAME, MAX_CART_LINES, MAX_QUANTITY, NEXT_STATUSES, PAY_METHODS, PAY_METHOD_LABELS, unitsPerPublicUnit, type OrderStatus } from "@/lib/store";
 import type { Ctx } from "./accounting";
 import { tradeVoucherTx, TX_OPTIONS } from "./voucher";
 import { reserveAttempt } from "./login-guard";
@@ -43,14 +43,14 @@ export async function publicProducts(businessId: string) {
     where: publicWhere(businessId),
     orderBy: { name: "asc" },
     take: 500,
-    select: { id: true, name: true, publicPrice: true, publicStock: true, category: { select: { name: true } }, unit: { select: { name: true } }, image: { select: { updatedAt: true } } },
+    select: { id: true, name: true, publicPrice: true, publicStock: true, publicUnit: true, category: { select: { name: true } }, unit: { select: { name: true } }, image: { select: { updatedAt: true } } },
   });
   return rows
     .map((p) => ({
       id: p.id,
       name: p.name,
       price: num(p.publicPrice ?? 0),
-      unit: p.unit.name,
+      unit: p.publicUnit || p.unit.name,
       category: p.category?.name ?? null,
       stock: Math.max(0, num(p.publicStock ?? 0)),
       image: p.image ? `/api/shop/image/${p.id}?v=${p.image.updatedAt.getTime()}` : null,
@@ -154,7 +154,7 @@ export async function placeOrder(raw: unknown, ip: string | null) {
   for (const i of input.items) wanted.set(i.productId, round3((wanted.get(i.productId) ?? 0) + Number(normalizeNumericInput(String(i.quantity)))));
   const products = await prisma.product.findMany({
     where: { ...publicWhere(store.businessId), id: { in: [...wanted.keys()] } },
-    select: { id: true, name: true, publicPrice: true, publicStock: true, unit: { select: { name: true } } },
+    select: { id: true, name: true, publicPrice: true, publicStock: true, publicUnit: true, unit: { select: { name: true } } },
   });
   if (products.length !== wanted.size) throw new UserError("কার্টের একটি পণ্য আর পাওয়া যাচ্ছে না — পাতাটি রিলোড করুন");
   // prices come from the database, never from the browser
@@ -163,8 +163,9 @@ export async function placeOrder(raw: unknown, ip: string | null) {
     const price = num(p.publicPrice ?? 0);
     if (price <= 0) throw new UserError(`"${p.name}" এর দাম ঠিক করা নেই`);
     const left = Math.max(0, num(p.publicStock ?? 0));
-    if (quantity > left) throw new UserError(shortMessage(p.name, left, p.unit.name));
-    return { productId: p.id, productName: p.name, unitName: p.unit.name, quantity, price, amount: lineAmount({ quantity, unitPrice: price, discount: 0 }) };
+    const unit = p.publicUnit || p.unit.name;
+    if (quantity > left) throw new UserError(shortMessage(p.name, left, unit));
+    return { productId: p.id, productName: p.name, unitName: unit, quantity, price, amount: lineAmount({ quantity, unitPrice: price, discount: 0 }) };
   });
   const total = computeTotals(items.map((i) => ({ quantity: i.quantity, unitPrice: i.price, discount: 0 })), 0, 0).total;
 
@@ -237,14 +238,18 @@ export async function setOrderStatus(businessId: string, id: string, status: Ord
 }
 
 /** The online rate / quantity of one product. A field left out stays as it is. */
-export async function saveListing(businessId: string, productId: string, data: { isPublic: boolean; publicPrice: number | null; publicStock?: number }) {
+export async function saveListing(businessId: string, productId: string, data: { isPublic: boolean; publicPrice: number | null; publicStock?: number; publicUnit?: string | null }) {
   if (data.isPublic && !(data.publicPrice && data.publicPrice > 0)) throw new UserError("পাবলিক পেজে দেখাতে পাবলিক রেট দিন");
   const r = await prisma.product.updateMany({ where: { id: productId, businessId, isDepotProduct: false }, data });
   if (!r.count) throw new UserError("পণ্য পাওয়া যায়নি");
 }
 
 /** One click: the order becomes a paid sales voucher (stock out + money into the chosen cash / bank account). */
-export async function convertOrderToSale(ctx: Ctx, id: string, accountId: string, date: Date) {
+/**
+ * `baseQuantities` (by order item id) says how much stock a line takes when it was ordered in a store unit such
+ * as "৫০ কেজি বস্তা"; where the unit names already tell, it may be left out.
+ */
+export async function convertOrderToSale(ctx: Ctx, id: string, accountId: string, date: Date, baseQuantities: Record<string, number> = {}) {
   return prisma.$transaction(async (tx) => {
     const order = await tx.onlineOrder.findFirst({ where: { id, businessId: ctx.businessId }, include: { items: true } });
     if (!order) throw new UserError("অর্ডার পাওয়া যায়নি");
@@ -256,10 +261,21 @@ export async function convertOrderToSale(ctx: Ctx, id: string, accountId: string
     const claim = await tx.onlineOrder.updateMany({ where: { id, businessId: ctx.businessId, voucherId: order.voucherId }, data: { voucherId: `pending:${id}` } });
     if (!claim.count) throw new UserError("অর্ডারটি এইমাত্র বদলেছে — পাতাটি রিলোড করুন");
 
-    const items = order.items.map((i) => ({
-      productId: i.productId, unitId: null, quantity: num(i.quantity), freeQuantity: 0, rate: num(i.price), discount: 0, batchNo: null, expiryDate: null, mfgDate: null,
-    }));
-    const total = computeTotals(items.map((i) => ({ quantity: i.quantity, unitPrice: i.rate, discount: 0 })), 0, 0).total;
+    const bases = await tx.product.findMany({ where: { businessId: ctx.businessId, id: { in: order.items.map((i) => i.productId) } }, select: { id: true, unit: { select: { name: true } } } });
+    const items = order.items.map((i) => {
+      const base = bases.find((p) => p.id === i.productId)?.unit.name ?? i.unitName;
+      const per = unitsPerPublicUnit(i.unitName, base);
+      const quantity = baseQuantities[i.id] ?? (per === null ? NaN : Math.round(num(i.quantity) * per * 1000) / 1000);
+      if (!(quantity > 0)) throw new UserError(`"${i.productName}": ${num(i.quantity)} ${i.unitName} = কত ${base}, তা লিখুন`);
+      // the sale is in the base unit; the line must still come to exactly what the customer was quoted, so the
+      // rate is rounded up to paisa and the few paisa over go into the line discount
+      const amount = num(i.amount);
+      const same = quantity === num(i.quantity);
+      const rate = same ? num(i.price) : Math.ceil((amount / quantity) * 100 - 1e-6) / 100;
+      const discount = same ? 0 : Math.max(0, Math.round((Math.round(quantity * rate * 100) / 100 - amount) * 100) / 100);
+      return { productId: i.productId, unitId: null, quantity, freeQuantity: 0, rate, discount, batchNo: null, expiryDate: null, mfgDate: null };
+    });
+    const total = computeTotals(items.map((i) => ({ quantity: i.quantity, unitPrice: i.rate, discount: i.discount })), 0, 0).total;
     const voucher = await tradeVoucherTx(tx, ctx, "SALES", {
       date,
       reference: order.orderNo,

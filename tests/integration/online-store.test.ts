@@ -5,6 +5,7 @@ import type { Ctx } from "@/server/services/accounting";
 import { saveProduct } from "@/server/services/master";
 import { productSchema } from "@/lib/validation";
 import { convertOrderToSale, getPublicStore, placeOrder, publicImage, publicProducts, productImageData, removeProductImage, saveListing, saveProductImage, sendInquiry, setOrderStatus } from "@/server/services/online-store";
+import { unitsPerPublicUnit } from "@/lib/store";
 
 const run = process.env.TEST_DATABASE_URL || process.env.TEST_MYSQL_URL ? describe : describe.skip;
 
@@ -100,5 +101,24 @@ run("Online store", () => {
     expect((await publicProducts(ctx.businessId))[0].image).toContain(shown);
     await removeProductImage(ctx.businessId, shown);
     expect((await publicProducts(ctx.businessId))[0].image).toBeNull();
+  });
+
+  it("sells in the store unit and takes the matching base quantity out of stock", async () => {
+    expect(unitsPerPublicUnit("৫০ কেজি বস্তা", "কেজি")).toBe(50);
+    expect(unitsPerPublicUnit("ডজন", "পিস")).toBe(12);
+    expect(unitsPerPublicUnit("বড় বস্তা", "কেজি")).toBeNull();
+    const unit = (await prisma.product.findUniqueOrThrow({ where: { id: shown }, select: { unit: { select: { name: true } } } })).unit.name;
+    await saveListing(ctx.businessId, shown, { isPublic: true, publicPrice: 2000, publicStock: 5, publicUnit: "বড় বস্তা" });
+    expect((await publicProducts(ctx.businessId))[0].unit).toBe("বড় বস্তা");
+    const { orderNo } = await buy(2);
+    const order = await prisma.onlineOrder.findFirstOrThrow({ where: { businessId: ctx.businessId, orderNo }, include: { items: true } });
+    expect(order.items[0].unitName).toBe("বড় বস্তা");
+    const account = await prisma.account.findFirstOrThrow({ where: { businessId: ctx.businessId, kind: "CASH" } });
+    const before = num((await prisma.product.findUniqueOrThrow({ where: { id: shown } })).stock);
+    await expect(convertOrderToSale(ctx, order.id, account.id, new Date())).rejects.toThrow(unit);
+    // 2 sacks of 55: 4000 / 110 does not divide into paisa, the total must still be exact
+    const { voucher } = await convertOrderToSale(ctx, order.id, account.id, new Date(), { [order.items[0].id]: 110 });
+    expect(Number(voucher.amount)).toBe(4000);
+    expect(before - num((await prisma.product.findUniqueOrThrow({ where: { id: shown } })).stock)).toBe(110);
   });
 });

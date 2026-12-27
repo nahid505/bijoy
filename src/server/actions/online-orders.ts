@@ -38,7 +38,9 @@ export async function convertOrderAction(id: string, _prev: ActionState, fd: For
     const accountId = String(fd.get("accountId") ?? "");
     if (!accountId) throw new UserError("টাকা যে হিসাবে জমা হলো সেটি বাছাই করুন");
     await assertPartiesAllowed(ctx, [accountId]);
-    const { voucher, orderNo } = await convertOrderToSale(ctx.svc, id, accountId, await businessToday());
+    // "qty:<order item id>" = the stock a line ordered in a store unit takes
+    const baseQuantities = Object.fromEntries([...fd.entries()].filter(([k]) => k.startsWith("qty:")).map(([k, v]) => [k.slice(4), Number(String(v).trim())]));
+    const { voucher, orderNo } = await convertOrderToSale(ctx.svc, id, accountId, await businessToday(), baseQuantities);
     await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "CREATE", entity: "Voucher", entityId: voucher.id, details: { type: "SALES", voucherNo: voucher.voucherNo, amount: Number(voucher.amount), onlineOrder: orderNo } });
     return voucher.voucherNo;
   });
@@ -74,6 +76,7 @@ export async function saveListingAction(_prev: ActionState, fd: FormData): Promi
       publicPrice: f.publicPrice?.trim() ? amount(f.publicPrice, "পাবলিক রেট") : null,
       // written only when changed, so an old page does not undo orders taken meanwhile
       ...(f.publicStock !== f.publicStockWas ? { publicStock: amount(f.publicStock, "পাবলিক স্টক") } : {}),
+      ...(f.publicUnitChoice !== undefined ? { publicUnit: unitFrom(f.publicUnitChoice, f.publicUnitCustom) } : {}),
     };
     await saveListing(ctx.business.id, productId, data);
     await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: "Product", entityId: productId, details: { onlineListing: data } });
@@ -81,6 +84,15 @@ export async function saveListingAction(_prev: ActionState, fd: FormData): Promi
   if (!r.ok) return toResult(r);
   refresh();
   return { ok: true, message: "স্টোরের রেট ও স্টক সংরক্ষণ হয়েছে" };
+}
+
+/** "" = the product's own unit; "__custom" = the typed text. */
+function unitFrom(choice: string, custom: string | undefined) {
+  if (choice !== "__custom") return choice.trim().slice(0, 40) || null;
+  const typed = custom?.trim() ?? "";
+  if (!typed) throw new UserError("পাবলিক এককটি লিখুন");
+  if (typed.length > 40) throw new UserError("পাবলিক একক সর্বোচ্চ ৪০ অক্ষর");
+  return typed;
 }
 
 const optionalMobile = (v: string | undefined, label: string) => {

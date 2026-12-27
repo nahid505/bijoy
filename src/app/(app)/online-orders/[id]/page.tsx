@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma, num } from "@/lib/db";
 import { formatDate, formatMoney, formatQty } from "@/lib/format";
-import { NEXT_STATUSES, ORDER_STATUS_LABELS, PAY_METHOD_LABELS } from "@/lib/store";
+import { NEXT_STATUSES, ORDER_STATUS_LABELS, PAY_METHOD_LABELS, unitsPerPublicUnit } from "@/lib/store";
 import { ActionButton, ActionForm, PrintButton, SubmitButton } from "@/components/forms";
 import { Badge, PageHeader } from "@/components/ui";
 import { can, requirePermission } from "@/server/auth";
@@ -12,6 +12,9 @@ import { convertOrderAction, setOrderStatusAction } from "@/server/actions/onlin
 import { orderVoucher } from "@/server/services/online-store";
 
 export const metadata: Metadata = { title: "অনলাইন অর্ডার" };
+
+/** "২ × ৫০ কেজি বস্তা": without the sign a unit that starts with a number runs into the quantity. */
+const qtyText = (n: number, unit: string) => `${formatQty(n)} ${/^[0-9০-৯]/.test(unit) ? "× " : ""}${unit}`;
 
 /** One order: the printable invoice, status changes and the one-click sale. */
 export default async function OnlineOrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,9 +25,18 @@ export default async function OnlineOrderPage({ params }: { params: Promise<{ id
   const [voucher, accounts, stock] = await Promise.all([
     orderVoucher(ctx.business.id, order.voucherId),
     prisma.account.findMany({ where: { businessId: ctx.business.id, kind: { in: ["CASH", "BANK"] }, isActive: true }, orderBy: [{ kind: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { businessId: ctx.business.id, id: { in: order.items.map((i) => i.productId) } }, select: { id: true, stock: true } }),
+    prisma.product.findMany({ where: { businessId: ctx.business.id, id: { in: order.items.map((i) => i.productId) } }, select: { id: true, stock: true, unit: { select: { name: true } } } }),
   ]);
-  const short = order.items.filter((i) => num(i.quantity) > num(stock.find((p) => p.id === i.productId)?.stock ?? 0));
+  // the stock each line takes, in the product's own unit (lines ordered as sacks / packs need converting)
+  const lines = order.items.map((i) => {
+    const product = stock.find((p) => p.id === i.productId);
+    const base = product?.unit.name ?? i.unitName;
+    const per = unitsPerPublicUnit(i.unitName, base);
+    const quantity = per === null ? null : Math.round(num(i.quantity) * per * 1000) / 1000;
+    return { ...i, base, per, baseQuantity: quantity, short: (quantity ?? 0) > num(product?.stock ?? 0) };
+  });
+  const short = lines.filter((i) => i.short);
+  const converted = lines.filter((i) => i.per !== 1);
   const manage = can(ctx, "sales:create");
   const money = (n: number) => formatMoney(n, ctx.business.currencySymbol);
 
@@ -62,6 +74,12 @@ export default async function OnlineOrderPage({ params }: { params: Promise<{ id
                 </p>
               )}
               <ActionForm action={convertOrderAction.bind(null, order.id)} className="flex flex-wrap items-end gap-3">
+                {converted.map((i) => (
+                  <label key={i.id} className="text-sm">
+                    {i.productName}: {qtyText(num(i.quantity), i.unitName)} = কত {i.base}
+                    <input name={`qty:${i.id}`} type="number" step="0.001" min="0.001" required defaultValue={i.baseQuantity ?? ""} className="input-num mt-1 w-32" />
+                  </label>
+                ))}
                 <label className="text-sm">
                   টাকা যে হিসাবে জমা হলো
                   <select name="accountId" className="input mt-1 w-56" required defaultValue={accounts[0]?.id}>
@@ -103,7 +121,7 @@ export default async function OnlineOrderPage({ params }: { params: Promise<{ id
             {order.items.map((i) => (
               <tr key={i.id}>
                 <td>{i.productName}</td>
-                <td className="text-right tabular-nums">{formatQty(num(i.quantity))} {i.unitName}</td>
+                <td className="text-right tabular-nums">{qtyText(num(i.quantity), i.unitName)}</td>
                 <td className="text-right tabular-nums">{money(num(i.price))}</td>
                 <td className="text-right tabular-nums">{money(num(i.amount))}</td>
               </tr>

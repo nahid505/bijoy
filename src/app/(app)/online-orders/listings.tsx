@@ -5,11 +5,13 @@ import { useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { shrink } from "../products/shop-fields";
 import { saveListingAction } from "@/server/actions/online-orders";
+import { PUBLIC_UNITS } from "@/lib/store";
 
 export interface Listing {
   id: string;
   name: string;
   unit: string;
+  publicUnit: string | null;
   isPublic: boolean;
   price: number | null;
   stock: number;
@@ -97,10 +99,34 @@ function Picture({ p }: { p: Listing }) {
   );
 }
 
+/** A preset or any typed text; empty = the product's own unit. */
+function UnitField({ p }: { p: Listing }) {
+  const preset = !p.publicUnit || (PUBLIC_UNITS as readonly string[]).includes(p.publicUnit);
+  const [choice, setChoice] = useState(preset ? (p.publicUnit ?? "") : "__custom");
+  return (
+    <>
+      <label className="text-xs">
+        পাবলিক একক
+        <select name="publicUnitChoice" className="input mt-1 w-40" value={choice} onChange={(e) => setChoice(e.target.value)}>
+          <option value="">ডিফল্ট ({p.unit})</option>
+          {PUBLIC_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          <option value="__custom">অন্যান্য (লিখুন)</option>
+        </select>
+      </label>
+      {choice === "__custom" && (
+        <label className="text-xs">
+          একক লিখুন
+          <input name="publicUnitCustom" type="text" maxLength={40} required placeholder="যেমন: ৫ কেজি প্যাক" defaultValue={preset ? "" : (p.publicUnit ?? "")} className="input mt-1 w-40" />
+        </label>
+      )}
+    </>
+  );
+}
+
 function Row({ p }: { p: Listing }) {
   return (
     // the key makes the inputs take the saved values after each save
-    <ActionForm key={`${p.isPublic}-${p.price}-${p.stock}`} action={saveListingAction} className="flex flex-wrap items-end gap-3 py-2">
+    <ActionForm key={`${p.isPublic}-${p.price}-${p.stock}-${p.publicUnit}`} action={saveListingAction} className="flex flex-wrap items-end gap-3 py-2">
       <input type="hidden" name="productId" value={p.id} />
       <input type="hidden" name="publicStockWas" value={p.stock} />
       <Picture p={p} />
@@ -112,6 +138,7 @@ function Row({ p }: { p: Listing }) {
         <input type="checkbox" name="isPublic" defaultChecked={p.isPublic} />
         পাবলিক পেজে দেখান
       </label>
+      <UnitField p={p} />
       <label className="text-xs">
         পাবলিক রেট
         <input name="publicPrice" type="text" inputMode="decimal" data-numeric defaultValue={p.price ?? ""} className="input-num mt-1 w-28" />
@@ -134,7 +161,7 @@ export function StoreListings({ products }: { products: Listing[] }) {
   return (
     <section className="panel mt-4 p-4">
       <h2 className="text-sm font-semibold text-ink-800">অনলাইন স্টোরের পণ্য ({listed.length})</h2>
-      <p className="mb-2 text-xs text-slate-500">এই রেট ও স্টক শুধু পাবলিক পেজের জন্য — মূল হিসাবের দর বা গুদামের স্টক বদলায় না।</p>
+      <p className="mb-2 text-xs text-slate-500">রেট ও স্টক পাবলিক একক অনুযায়ী (যেমন বস্তা দিলে প্রতি বস্তার দাম, কয় বস্তা)। এগুলো শুধু পাবলিক পেজের জন্য — মূল হিসাবের দর বা গুদামের স্টক বদলায় না।</p>
       <div className="divide-y divide-rule">
         {listed.map((p) => <Row key={p.id} p={p} />)}
       </div>

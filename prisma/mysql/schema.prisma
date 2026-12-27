@@ -856,6 +856,8 @@ model Product {
   publicPrice         Decimal?            @db.Decimal(14, 2)
   /// how much can still be ordered online (base unit); an order reserves it, a cancelled order returns it
   publicStock         Decimal?            @default(0) @db.Decimal(14, 3)
+  /// what one online unit is called ("৫০ কেজি বস্তা"); publicPrice and publicStock count these. null = the base unit
+  publicUnit          String?             @db.Text
   image               ProductImage?
   wholesalePrice      Decimal             @default(0) @db.Decimal(14, 2)
   minStock            Decimal             @default(0) @db.Decimal(14, 3)
