@@ -111,6 +111,20 @@ run("paddy purchase (weighbridge slip)", () => {
     expect(october.total).toBe(0);
   });
 
+  it("saves a zero-rate lot (supplier or cash): stock comes in, no money moves", async () => {
+    const before = { stock: await stock(), due: await balance(supplier.accountId), cash: await balance(acc.CASH) };
+    const made = [];
+    for (const o of [{ ratePerMon: "", paidAmount: 0 }, { ratePerMon: 0, paidAmount: 0, partyAccountId: "" }]) {
+      const v = await savePaddyPurchase(ctx, input(o));
+      made.push(v.id);
+      expect(Number((await prisma.voucher.findUniqueOrThrow({ where: { id: v.id } })).amount)).toBe(0);
+    }
+    expect(await stock()).toBeCloseTo(before.stock + 2 * 1037, 3);
+    expect([await balance(supplier.accountId), await balance(acc.CASH)]).toEqual([before.due, before.cash]);
+    for (const id of made) await deleteVoucher(ctx, id);
+    expect(await stock()).toBeCloseTo(before.stock, 3);
+  });
+
   it("rejects a non-kg product, dhalta ≥ gross, a too-small net, and another business's slip", async () => {
     const unit = await prisma.unit.create({ data: { businessId: ctx.businessId, name: "বস্তা-একক" } });
     const bag = await prisma.product.create({ data: { businessId: ctx.businessId, name: "বস্তা ধান", unitId: unit.id } });

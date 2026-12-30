@@ -445,7 +445,8 @@ const paddyItemShape = {
 
 export const paddyPurchaseItemSchema = z.object({
   productId: z.string().min(1, "ধান (পণ্য) নির্বাচন করুন"),
-  ratePerMon: z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).positive("প্রতি মণের দর দিন").max(10_000_000, "দর খুব বড়"),
+  // 0 (or left empty) = zero rate: a sample / free lot — stock comes in, nothing is owed
+  ratePerMon: z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).min(0, "ঋণাত্মক হতে পারবে না").max(10_000_000, "দর খুব বড়").default(0),
   ...paddyItemShape,
 });
 export type PaddyPurchaseItemInput = z.infer<typeof paddyPurchaseItemSchema>;
@@ -463,7 +464,6 @@ function validatePaddyLine(
   prefix: (string | number)[],
 ) {
   if (!v.productId.trim()) ctx.addIssue({ code: "custom", path: [...prefix, "productId"], message: "ধান (পণ্য) নির্বাচন করুন" });
-  if (!(v.ratePerMon > 0)) ctx.addIssue({ code: "custom", path: [...prefix, "ratePerMon"], message: "প্রতি মণের দর দিন" });
   if ((v.vehicleGrossKg === null) !== (v.vehicleTareKg === null)) {
     ctx.addIssue({ code: "custom", path: [...prefix, v.vehicleGrossKg === null ? "vehicleGrossKg" : "vehicleTareKg"], message: "গাড়িসহ ও খালি গাড়ির — দুটো ওজনই দিন (অথবা কোনোটিই নয়)" });
   }

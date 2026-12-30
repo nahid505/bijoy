@@ -37,7 +37,9 @@ describe("paddy purchase calculations", () => {
     expect(path({ dhaltaKg: "1050" })).toContain("dhaltaKg");
     expect(path({ dhaltaKg: "-1" })).toContain("dhaltaKg");
     expect(path({ grossKg: "0" })).toContain("grossKg");
-    expect(path({ ratePerMon: "0" })).toContain("ratePerMon");
+    expect(path({ ratePerMon: "-1" })).toContain("ratePerMon");
+    expect(path({ ratePerMon: "0" })).toEqual([]); // zero rate: sample / free lot
+    expect(path({ ratePerMon: "" })).toEqual([]);
     expect(path({ partyAccountId: "" })).toContain("cashAccountId");
     expect(path({ paidAmount: "500" })).toContain("cashAccountId");
     expect(path({ notes: "x".repeat(501) })).toContain("notes");

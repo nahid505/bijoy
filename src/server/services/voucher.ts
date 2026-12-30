@@ -230,10 +230,10 @@ export async function tradeVoucherTx(tx: Tx, ctx: Ctx, type: TradeType, input: T
       input.discount,
       type === "SALES" ? input.vatPercent : 0,
     );
-    const payments = input.payments;
+    const payments = input.payments.filter((p) => p.amount > 0); // a ৳0 cash purchase pays nothing
     const paid = paidOf({ payments });
     if (!input.partyAccountId) {
-      if (payments.length === 0) throw new UserError("নগদ লেনদেনে নগদ/ব্যাংক হিসাব নির্বাচন করুন");
+      if (payments.length === 0 && totals.total > 0) throw new UserError("নগদ লেনদেনে নগদ/ব্যাংক হিসাব নির্বাচন করুন");
       if (paid !== totals.total) throw new UserError(`পার্টি ছাড়া লেনদেনে সম্পূর্ণ ${formatMoney(totals.total)} পরিশোধ করতে হবে (দেওয়া হয়েছে ${formatMoney(paid)})`);
     }
     if (paid > totals.total) throw new UserError("পরিশোধিত টাকা মোট বিলের বেশি হতে পারবে না");

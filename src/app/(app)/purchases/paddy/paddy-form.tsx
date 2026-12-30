@@ -192,8 +192,8 @@ export function PaddyPurchaseForm({ action, defaults, warehouses, cashAccounts, 
       setItemError(t("নিট ওজন খুব কম — কমপক্ষে ০.০১ মণ হতে হবে"));
       return;
     }
-    if (!(n(entry.ratePerMon) > 0)) {
-      setItemError(t("প্রতি মণের দর দিন"));
+    if (n(entry.ratePerMon) < 0) {
+      setItemError(t("ঋণাত্মক হতে পারবে না"));
       return;
     }
 
@@ -449,7 +449,7 @@ export function PaddyPurchaseForm({ action, defaults, warehouses, cashAccounts, 
           <Field label="৫. মণ" name="mon" hint="নিট ÷ ৪০ (দশমিক ২ ঘর)">
             <output id="mon" className={`${auto} block`} aria-live="polite">{toBnDigits(fig.mon.toFixed(2))}</output>
           </Field>
-          <Field label="৬. প্রতি মণের দর *" name="ratePerMon">
+          <Field label="৬. প্রতি মণের দর" name="ratePerMon" hint={n(entry.ratePerMon) > 0 ? undefined : "দর ছাড়া রাখলে জিরো রেট (নমুনা) হিসেবে সেভ হবে"}>
             <input id="ratePerMon" className="input-num" inputMode="decimal" data-numeric value={entry.ratePerMon} onChange={(e) => setE("ratePerMon", e.target.value)} placeholder={t("যেমন ১২৫০")} />
           </Field>
           <Field label="৭. এই ধানের মোট দাম" name="totalPrice" hint="মণ × দর" className="lg:col-span-2">
