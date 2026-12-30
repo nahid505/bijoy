@@ -347,7 +347,8 @@ export async function tradeVoucherTx(tx: Tx, ctx: Ctx, type: TradeType, input: T
     await writeMovements(tx, ctx, voucher, moves);
 
     if (type === "PURCHASE") {
-      for (const l of lines) await tx.product.update({ where: { id: l.product.id }, data: { purchasePrice: round2(l.rate / l.factor) } });
+      // free goods must not wipe the last purchase rate
+      for (const l of lines.filter((x) => x.rate > 0)) await tx.product.update({ where: { id: l.product.id }, data: { purchasePrice: round2(l.rate / l.factor) } });
     }
 
     // ── replay stock timeline (costs, negative-stock check), then post this voucher

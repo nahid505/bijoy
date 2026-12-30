@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { createBusiness } from "@/server/services/bootstrap";
 import { systemAccounts, type Ctx } from "@/server/services/accounting";
-import { saveCashVoucher, saveJournalVoucher } from "@/server/services/voucher";
+import { saveCashVoucher, saveJournalVoucher, saveTradeVoucher } from "@/server/services/voucher";
+import { saveProduct } from "@/server/services/master";
+import { productSchema } from "@/lib/validation";
 import { saveParty } from "@/server/services/master";
 import { statement } from "@/server/services/ledger";
 import { ledgerReport } from "@/server/reports/definitions";
@@ -184,5 +186,25 @@ run("Party Statement & History Newest-First Ordering Tests", () => {
     expect(Number(payments[0].credit)).toBe(1000);
     expect(payments[1].voucher.reference).toBe("REC-1");
     expect(Number(payments[1].credit)).toBe(3000);
+  });
+
+  it("lists a zero-rate purchase in the supplier's statement without moving the balance", async () => {
+    const supplier = await saveParty(ctx, "SUPPLIER", { name: "জিরো সরবরাহকারী", mobile: null, email: null, address: null, notes: null, creditLimit: 0, creditDays: 0, openingBalance: 0 });
+    const unit = await prisma.unit.findFirstOrThrow({ where: { businessId } });
+    const product = await saveProduct(ctx, productSchema.parse({ name: "নমুনা ধান", unitId: unit.id, purchasePrice: 0, salePrice: 0, openingStock: 0, openingRate: 0, reorderLevel: 0 }));
+    const buy = (rate: number) => saveTradeVoucher(ctx, "PURCHASE", { date: new Date("2026-11-25T00:00:00.000Z"), reference: null, narration: null, partyAccountId: supplier.accountId, warehouseId: null, returnOfId: null, dueDate: null, discount: 0, vatPercent: 0, payments: [], items: [{ productId: typeof product === "string" ? product : (product as { id: string }).id, unitId: null, quantity: 5, freeQuantity: 0, rate, discount: 0, batchNo: null, expiryDate: null, mfgDate: null }] } as never);
+    const paid = await buy(100);
+    const free = await buy(0);
+    const query = { accountId: supplier.accountId, from: "2026-11-01", to: "2026-11-30" };
+    for (const txn of [undefined, "PURCHASE"]) {
+      const rep = await ledgerReport(appCtx, { ...query, txn }, [supplier.accountId], "লেজার");
+      const lines = rep.rows.filter((r) => r.kind !== "total" && r.kind !== "group");
+      expect(lines.map((r) => r.cells.voucher)).toEqual([free.voucherNo, paid.voucherNo]); // newest first
+      expect([lines[0].cells.debit, lines[0].cells.credit, lines[0].cells.balance]).toEqual([0, 0, -500]);
+      expect(lines[0].cells.type).toContain("জিরো রেট");
+      expect(rep.rows.at(-1)!.cells.balance).toBe(-500);
+    }
+    const sales = await ledgerReport(appCtx, { ...query, txn: "SALE" }, [supplier.accountId], "লেজার");
+    expect(sales.rows).toHaveLength(1);
   });
 });

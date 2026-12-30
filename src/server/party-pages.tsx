@@ -405,7 +405,7 @@ export async function PartyDetailPage({ kind: pageKind, id, searchParams }: { ki
                 <tr key={v.id}>
                   <td className="whitespace-nowrap">{formatDate(v.date)}</td>
                   <td><Link prefetch={false} href={`/vouchers/v/${v.id}`} className="font-semibold text-brand-700 hover:underline">{v.voucherNo}</Link></td>
-                  <td>{t(VOUCHER_TYPES[v.type]?.label ?? v.type)}</td>
+                  <td>{t(VOUCHER_TYPES[v.type]?.label ?? v.type)}{num(v.amount) === 0 && <> <Badge tone="slate">{t("জিরো রেট")}</Badge></>}</td>
                   <td className="num">{formatMoney(num(v.amount) * (isReturn ? -1 : 1), cur)}</td>
                   <td className="num">{formatMoney(num(v.paidAmount), cur)}</td>
                   <td className="num font-semibold">{open ? formatMoney(open.open, cur) : "—"}</td>
@@ -611,10 +611,10 @@ export async function PartyStatementPrint({ kind: pageKind, id, searchParams }: 
               <tr key={l.entryId} className="border-b border-rule">
                 <td className="px-2 py-1.5 whitespace-nowrap">{formatDate(l.date)}</td>
                 <td className="px-2 py-1.5">{l.voucherNo}</td>
-                <td className="px-2 py-1.5">{VOUCHER_TYPES[l.voucherType]?.label ?? l.voucherType}</td>
+                <td className="px-2 py-1.5">{VOUCHER_TYPES[l.voucherType]?.label ?? l.voucherType}{l.zeroValue ? " (জিরো রেট)" : ""}</td>
                 <td className="px-2 py-1.5">{l.voucherType === "OPENING" ? (l.enteredBy || "সিস্টেম") : (l.enteredBy || "অ্যাডমিন")}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{l.debit ? formatMoney(l.debit, cur) : ""}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{l.credit ? formatMoney(l.credit, cur) : ""}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">{l.debit || l.zeroValue ? formatMoney(l.debit, cur) : ""}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">{l.credit || l.zeroValue ? formatMoney(l.credit, cur) : ""}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">{formatDrCr(l.balance, cur)}</td>
               </tr>
             ))}

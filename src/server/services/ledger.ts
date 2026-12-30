@@ -103,6 +103,8 @@ export interface StatementLine {
   debit: number;
   credit: number;
   balance: number; // running, debit − credit
+  /** a ৳0 sale / purchase (sample, zero rate): listed for the party, moves no balance */
+  zeroValue?: boolean;
   verificationStatus: "UNVERIFIED" | "VERIFIED" | "REJECTED";
   verifiedBy?: string | null;
   verifiedAt?: Date | null;
@@ -197,6 +199,7 @@ export async function statement(
           verificationStatus: true,
           verifiedAt: true,
           verificationNote: true,
+          createdAt: true,
           createdBy: { select: { id: true, name: true } },
           verifiedBy: { select: { id: true, name: true } },
         },
@@ -204,6 +207,28 @@ export async function statement(
       account: { select: { name: true } },
     },
   });
+
+  // A ৳0 invoice has no journal entry (an entry must have a debit or a credit), so it is read from the
+  // vouchers themselves and listed with 0 / 0 in its place by date and time of entry.
+  const zero = await prisma.voucher.findMany({
+    where: {
+      businessId,
+      amount: 0,
+      type: { in: ["SALES", "PURCHASE", "SALES_RETURN", "PURCHASE_RETURN"] },
+      OR: validParts.map((p) => ({ ...bookWhere(p.book), partyAccountId: { in: p.accountIds } })),
+      ...(range.gte || range.lt ? { date: range } : {}),
+      verificationStatus: whereClause.voucher.verificationStatus,
+    },
+    orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+    take: opts.take ?? 5000,
+    select: { id: true, voucherNo: true, type: true, date: true, narration: true, createdAt: true, verificationStatus: true, verifiedAt: true, verificationNote: true, createdBy: { select: { id: true, name: true } }, verifiedBy: { select: { id: true, name: true } }, partyAccount: { select: { name: true } } },
+  });
+  const rows = zero.length
+    ? [
+        ...entries,
+        ...zero.map((v) => ({ id: `zero:${v.id}`, voucherId: v.id, date: v.date, debit: 0, credit: 0, narration: null, account: v.partyAccount, voucher: v, zeroValue: true })),
+      ].sort((a, b) => a.date.getTime() - b.date.getTime() || a.voucher.createdAt.getTime() - b.voucher.createdAt.getTime())
+    : entries;
 
   // Counter ledgers ("against") for each voucher
   const voucherIds = [...new Set(entries.map((e) => e.voucherId).filter(Boolean))];
@@ -228,7 +253,7 @@ export async function statement(
   }
 
   let running = opening;
-  const lines: StatementLine[] = entries.map((e) => {
+  const lines: StatementLine[] = rows.map((e) => {
     const debit = Number(e.debit) || 0;
     const credit = Number(e.credit) || 0;
     running = round2(running + debit - credit);
@@ -267,6 +292,7 @@ export async function statement(
       debit,
       credit,
       balance: running,
+      zeroValue: "zeroValue" in e,
       verificationStatus,
       verifiedBy: verifiedByName,
       verifiedAt: verifiedAtDate,

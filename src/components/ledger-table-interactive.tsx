@@ -467,6 +467,8 @@ function LedgerTableInteractiveInner({
                         <span className="text-base font-semibold tabular-nums text-red-600">
                           −{formatMoney(debit, currency)}
                         </span>
+                      ) : !isOpening && r.cells.debit === 0 && r.cells.credit === 0 ? (
+                        <span className="text-base font-semibold tabular-nums text-slate-500">{formatMoney(0, currency)}</span>
                       ) : null}
                     </div>
                   </div>

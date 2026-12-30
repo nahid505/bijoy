@@ -50,7 +50,8 @@ export async function repostVoucher(tx: Tx, voucherId: string, acc?: SystemAccou
       : v.type === "PURCHASE" ? purchaseEntries(input, accounts)
       : v.type === "SALES_RETURN" ? salesReturnEntries(input, accounts)
       : purchaseReturnEntries(input, accounts);
-    await writeEntries(tx, v, lines);
+    // a ৳0 invoice (sample / zero rate) has nothing to post: stock moves, the ledgers do not
+    await writeEntries(tx, v, lines, { allowEmpty: input.total === 0 });
   } else if (v.type === "STOCK_JOURNAL" || v.type === "PRODUCTION") {
     const valueIn = round2(v.items.filter((i) => i.direction === 1).reduce((s, i) => s + Number(i.costAmount), 0));
     const valueOut = round2(v.items.filter((i) => i.direction === -1).reduce((s, i) => s + Number(i.costAmount), 0));
