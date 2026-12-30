@@ -114,7 +114,7 @@ run("paddy purchase (weighbridge slip)", () => {
   it("saves a zero-rate lot (supplier or cash): stock comes in, no money moves", async () => {
     const before = { stock: await stock(), due: await balance(supplier.accountId), cash: await balance(acc.CASH) };
     const made = [];
-    for (const o of [{ ratePerMon: "", paidAmount: 0 }, { ratePerMon: 0, paidAmount: 0, partyAccountId: "" }]) {
+    for (const o of [{ ratePerMon: "0", paidAmount: 0 }, { ratePerMon: 0, paidAmount: 0, partyAccountId: "" }]) {
       const v = await savePaddyPurchase(ctx, input(o));
       made.push(v.id);
       expect(Number((await prisma.voucher.findUniqueOrThrow({ where: { id: v.id } })).amount)).toBe(0);

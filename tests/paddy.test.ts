@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KG_PER_MON, monAndKg, paddyFigures, summarizePaddyLines } from "@/lib/paddy";
-import { paddyPurchaseSchema } from "@/lib/validation";
+import { tradeVoucherSchema, paddyPurchaseSchema } from "@/lib/validation";
 
 describe("paddy purchase calculations", () => {
   it("net = gross − dhalta, mon = net ÷ 40 (2 dp), total = mon × rate", () => {
@@ -39,7 +39,7 @@ describe("paddy purchase calculations", () => {
     expect(path({ grossKg: "0" })).toContain("grossKg");
     expect(path({ ratePerMon: "-1" })).toContain("ratePerMon");
     expect(path({ ratePerMon: "0" })).toEqual([]); // zero rate: sample / free lot
-    expect(path({ ratePerMon: "" })).toEqual([]);
+    for (const blank of ["", "  ", null, undefined, "abc"]) expect(path({ ratePerMon: blank })).toContain("ratePerMon"); // 0 must be typed
     expect(path({ partyAccountId: "" })).toContain("cashAccountId");
     expect(path({ paidAmount: "500" })).toContain("cashAccountId");
     expect(path({ notes: "x".repeat(501) })).toContain("notes");
@@ -93,4 +93,13 @@ describe("paddy purchase calculations", () => {
     expect(badLine.success).toBe(false);
     if (!badLine.success) expect(badLine.error.issues.map((i) => i.path.join("."))).toContain("items.1.dhaltaKg");
   });
+});
+
+it("sale / purchase lines: the rate must be typed (0 is allowed)", () => {
+  const item = (rate: unknown) => tradeVoucherSchema.safeParse({ date: "2026-10-14", partyAccountId: "s1", payments: [], items: [{ productId: "p1", quantity: 1, rate }] });
+  for (const ok of [0, "0", 12.5]) expect(item(ok).success).toBe(true);
+  for (const bad of ["", " ", null, undefined, "x", -1]) {
+    const r = item(bad);
+    expect(r.success ? [] : r.error.issues.map((i) => i.path.join("."))).toContain("items.0.rate");
+  }
 });

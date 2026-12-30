@@ -17,10 +17,13 @@ export function ActionForm({
   action,
   children,
   className = "space-y-5",
+  validate,
 }: {
   action: FormAction;
   children: React.ReactNode;
   className?: string;
+  /** client-side check before sending; false keeps the form on screen */
+  validate?: () => boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const toast = useToast();
@@ -34,6 +37,7 @@ export function ActionForm({
         className={className}
         onSubmit={(e) => {
           e.preventDefault();
+          if (validate && !validate()) return;
           const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
           const fd = new FormData(e.currentTarget, submitter); // includes the clicked button (e.g. then=print)
           startTransition(() => formAction(fd));

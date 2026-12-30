@@ -15,6 +15,7 @@ import type { AccountOption, PartyOption, ProductOption, WarehouseOption } from 
 import { PartyInfo } from "@/components/trade-parts";
 import { formatMoney, formatQty, toBnDigits } from "@/lib/format";
 import { KG_PER_MON, monAndKg, PADDY_VARIETIES, paddyFigures, summarizePaddyLines, weighbridgeGross } from "@/lib/paddy";
+import { isValidRate, MON_RATE_REQUIRED } from "@/lib/rate";
 import { useT } from "@/components/lang";
 import type { CompanyVehicle } from "@prisma/client";
 
@@ -111,6 +112,7 @@ export function PaddyPurchaseForm({ action, defaults, warehouses, cashAccounts, 
   const [entry, setEntry] = useState<PaddyItemDraft>(() => emptyEntry(defaults.items?.length ? null : defaults.initialProduct ?? null));
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [itemError, setItemError] = useState<string | null>(null);
+  const [rateError, setRateError] = useState(false);
 
   const setE = <K extends keyof PaddyItemDraft>(k: K, v: PaddyItemDraft[K]) => {
     setItemError(null);
@@ -192,8 +194,10 @@ export function PaddyPurchaseForm({ action, defaults, warehouses, cashAccounts, 
       setItemError(t("নিট ওজন খুব কম — কমপক্ষে ০.০১ মণ হতে হবে"));
       return;
     }
-    if (n(entry.ratePerMon) < 0) {
-      setItemError(t("ঋণাত্মক হতে পারবে না"));
+    if (!isValidRate(entry.ratePerMon)) {
+      setRateError(true);
+      setItemError(t(MON_RATE_REQUIRED));
+      document.getElementById("ratePerMon")?.focus();
       return;
     }
 
@@ -262,7 +266,7 @@ export function PaddyPurchaseForm({ action, defaults, warehouses, cashAccounts, 
         vehicleTareKg: it.vehicleTareKg || null,
         grossKg: itemWb ?? n(it.grossKg),
         dhaltaKg: n(it.dhaltaKg),
-        ratePerMon: n(it.ratePerMon),
+        ratePerMon: isValidRate(it.ratePerMon) ? Number(it.ratePerMon) : null,
       };
     }),
   });
@@ -449,8 +453,9 @@ export function PaddyPurchaseForm({ action, defaults, warehouses, cashAccounts, 
           <Field label="৫. মণ" name="mon" hint="নিট ÷ ৪০ (দশমিক ২ ঘর)">
             <output id="mon" className={`${auto} block`} aria-live="polite">{toBnDigits(fig.mon.toFixed(2))}</output>
           </Field>
-          <Field label="৬. প্রতি মণের দর" name="ratePerMon" hint={n(entry.ratePerMon) > 0 ? undefined : "দর ছাড়া রাখলে জিরো রেট (নমুনা) হিসেবে সেভ হবে"}>
-            <input id="ratePerMon" className="input-num" inputMode="decimal" data-numeric value={entry.ratePerMon} onChange={(e) => setE("ratePerMon", e.target.value)} placeholder={t("যেমন ১২৫০")} />
+          <Field label="৬. প্রতি মণের দর *" name="ratePerMon">
+            <input id="ratePerMon" className={`input-num${rateError ? " border-red-500 ring-1 ring-red-500" : ""}`} aria-invalid={rateError} inputMode="decimal" data-numeric value={entry.ratePerMon} onChange={(e) => { setRateError(false); setE("ratePerMon", e.target.value); }} placeholder={t("যেমন ১২৫০")} />
+            {rateError && <p className="mt-1 text-xs text-red-600">{t(MON_RATE_REQUIRED)}</p>}
           </Field>
           <Field label="৭. এই ধানের মোট দাম" name="totalPrice" hint="মণ × দর" className="lg:col-span-2">
             <output id="totalPrice" className={`${auto} block text-lg text-brand-800`} aria-live="polite">{formatMoney(fig.totalPrice, currency)}</output>

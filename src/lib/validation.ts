@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MON_RATE_REQUIRED, RATE_REQUIRED, typedRate } from "./rate";
 import { toAsciiDigits } from "./digits";
 import { summarizePaddyLines, weighbridgeGross } from "./paddy";
 import { round2 } from "./calc";
@@ -23,6 +24,9 @@ const positiveMoney = z.coerce.number({ invalid_type_error: "সঠিক সং
 const quantity = z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).positive("পরিমাণ শূন্যের বেশি হতে হবে").max(1_000_000_000, "পরিমাণ খুব বড়");
 const nonNegQty = z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).min(0, "ঋণাত্মক হতে পারবে না").max(1_000_000_000);
 const dateField = z.coerce.date({ errorMap: () => ({ message: "সঠিক তারিখ দিন" }) });
+const rateNumber = (message: string, max: number) => z.coerce.number({ invalid_type_error: message }).min(0, "ঋণাত্মক হতে পারবে না").max(max, "দর খুব বড়");
+/** a rate that must be typed: blank / missing is an error, "0" is allowed (see lib/rate) */
+const requiredRate = (message: string, max: number) => z.preprocess(typedRate, rateNumber(message, max));
 /** free / scheme quantity: moves stock with the quantity but is never billed (absent = 0) */
 const freeQuantity = z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).min(0, "ঋণাত্মক হতে পারবে না").max(1_000_000_000, "পরিমাণ খুব বড়").optional();
 const optionalId = z.string().trim().optional().nullable().transform((v) => (v ? v : null));
@@ -281,7 +285,7 @@ export const tradeVoucherSchema = z.object({
         unitId: optionalId,
         quantity,
         freeQuantity,
-        rate: money,
+        rate: requiredRate(RATE_REQUIRED, MAX_AMOUNT),
         discount: money.default(0),
         batchNo: optionalText(60),
         expiryDate: optionalDate,
@@ -445,8 +449,8 @@ const paddyItemShape = {
 
 export const paddyPurchaseItemSchema = z.object({
   productId: z.string().min(1, "ধান (পণ্য) নির্বাচন করুন"),
-  // 0 (or left empty) = zero rate: a sample / free lot — stock comes in, nothing is owed
-  ratePerMon: z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).min(0, "ঋণাত্মক হতে পারবে না").max(10_000_000, "দর খুব বড়").default(0),
+  // 0 = zero rate (a sample / free lot: stock comes in, nothing is owed) — it has to be typed
+  ratePerMon: requiredRate(MON_RATE_REQUIRED, 10_000_000),
   ...paddyItemShape,
 });
 export type PaddyPurchaseItemInput = z.infer<typeof paddyPurchaseItemSchema>;
@@ -454,7 +458,7 @@ export type PaddyPurchaseItemInput = z.infer<typeof paddyPurchaseItemSchema>;
 function validatePaddyLine(
   v: {
     productId: string;
-    ratePerMon: number;
+    ratePerMon?: number;
     vehicleGrossKg: number | null;
     vehicleTareKg: number | null;
     grossKg: number;
@@ -487,7 +491,8 @@ export const paddyPurchaseSchema = z
     // multi-variety cart lines (new UI sends items[]; legacy callers may pass flat single-item fields)
     items: z.array(paddyPurchaseItemSchema).max(100, "এক চালানে সর্বোচ্চ ১০০টি আইটেম").optional(),
     productId: z.string().trim().default(""),
-    ratePerMon: z.coerce.number({ invalid_type_error: "সঠিক সংখ্যা দিন" }).min(0, "ঋণাত্মক হতে পারবে না").max(10_000_000, "দর খুব বড়").default(0),
+    // flat (single item) callers only: the cart sends the rate on each item
+    ratePerMon: z.preprocess((x) => (x === undefined ? undefined : typedRate(x)), rateNumber(MON_RATE_REQUIRED, 10_000_000).optional()),
     ...paddyItemShape,
     // logistics & driver tracking
     destination: optionalText(300).optional(),
@@ -502,6 +507,7 @@ export const paddyPurchaseSchema = z
       else v.items.forEach((it, idx) => validatePaddyLine(it, ctx, ["items", idx]));
     } else {
       validatePaddyLine(v, ctx, []);
+      if (v.ratePerMon === undefined) ctx.addIssue({ code: "custom", path: ["ratePerMon"], message: MON_RATE_REQUIRED });
     }
     if (v.labourCost > 0 && !v.cashAccountId) ctx.addIssue({ code: "custom", path: ["cashAccountId"], message: "লেবার খরচ কোন নগদ/ব্যাংক থেকে দেওয়া হলো তা নির্বাচন করুন" });
     if (v.paidAmount > 0 && !v.cashAccountId) ctx.addIssue({ code: "custom", path: ["cashAccountId"], message: "পরিশোধের নগদ/ব্যাংক হিসাব নির্বাচন করুন" });
@@ -513,7 +519,7 @@ export const paddyPurchaseSchema = z
       : [{
           productId: v.productId, batchNo: v.batchNo, bagCount: v.bagCount, juteBagQty: v.juteBagQty,
           plasticBagQty: v.plasticBagQty, totalBags: v.totalBags, grossKg: v.grossKg, dhaltaKg: v.dhaltaKg,
-          ratePerMon: v.ratePerMon, variety: v.variety, moisturePct: v.moisturePct,
+          ratePerMon: v.ratePerMon!, variety: v.variety, moisturePct: v.moisturePct,
           vehicleGrossKg: v.vehicleGrossKg, vehicleTareKg: v.vehicleTareKg,
         }];
     const normalizedItems: PaddyPurchaseItemInput[] = rawItems.map((it) => {

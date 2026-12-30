@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { unitConversionFactor } from "@/lib/accounting";
+import { isValidRate, RATE_REQUIRED } from "@/lib/rate";
 import { computeTotals, lineAmount, round2 } from "@/lib/calc";
 import { formatDrCr, formatMoney, formatQty, toBnDigits } from "@/lib/format";
 import { SearchSelect } from "./search-select";
@@ -330,6 +331,18 @@ export function TradeVoucherForm({
   const due = round2(totals.total - paid);
   const projectedDue = kind === "SALES" && party ? round2((party.balance ?? 0) + due) : undefined;
 
+  // a blank rate is never saved as 0: it has to be typed
+  const [ratesChecked, setRatesChecked] = useState(false);
+  const rateMissing = (l: TradeLine) => ratesChecked && !!l.productId && !isValidRate(l.rate);
+  const rateClass = (l: TradeLine) => (rateMissing(l) ? " border-red-500 ring-1 ring-red-500" : "");
+  const rateNote = (l: TradeLine) => (rateMissing(l) ? <p className="mt-1 text-xs text-red-600">{t(RATE_REQUIRED)}</p> : null);
+  const checkRates = () => {
+    setRatesChecked(true);
+    const ok = lines.every((l) => !l.productId || isValidRate(l.rate));
+    if (!ok) toast(t(RATE_REQUIRED), "error");
+    return ok;
+  };
+
   const payload = JSON.stringify({
     date, reference, narration, partyAccountId: partyId || null, warehouseId,
     returnOfId: defaults.returnOfId || null, dueDate: dueDate || null,
@@ -341,14 +354,14 @@ export function TradeVoucherForm({
     transportFare: Number(transportFare) || 0,
     payments: pay,
     items: lines.filter((l) => l.productId).map((l) => ({
-      productId: l.productId, unitId: l.unitId || null, quantity: Number(l.quantity) || 0, ...(showFree ? { freeQuantity: Number(l.freeQuantity) || 0 } : {}), rate: Number(l.rate) || 0, discount: Number(l.discount) || 0,
+      productId: l.productId, unitId: l.unitId || null, quantity: Number(l.quantity) || 0, ...(showFree ? { freeQuantity: Number(l.freeQuantity) || 0 } : {}), rate: isValidRate(l.rate) ? Number(l.rate) : null, discount: Number(l.discount) || 0,
       batchNo: l.batchNo || null, expiryDate: l.expiryDate || null, mfgDate: l.mfgDate || null,
     })),
   });
   const payLabel = kind === "SALES" ? "আদায় (নগদ/ব্যাংক/মোবাইল)" : kind === "PURCHASE" ? "পরিশোধ (নগদ/ব্যাংক/মোবাইল)" : kind === "SALES_RETURN" ? "ফেরত প্রদান" : "ফেরত প্রাপ্তি";
 
   return (
-    <ActionForm action={action} className="space-y-4">
+    <ActionForm action={action} className="space-y-4" validate={checkRates}>
       <input type="hidden" name="payload" value={payload} />
       {lockedToInvoice && (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
@@ -735,12 +748,14 @@ export function TradeVoucherForm({
                           <td className="px-3 py-3">
                             <div className="flex items-center justify-end">
                               <MoneyInput
-                                className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm"
+                                className={`input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm${rateClass(l)}`}
+                                aria-invalid={rateMissing(l)}
                                 value={l.rate}
                                 onValueChange={(v) => update(l.key, { rate: v })}
                                 aria-label={t("ক্রয় দর")}
                               />
                             </div>
+                            {rateNote(l)}
                             <FieldError name={`items.${idx}.rate`} />
                           </td>
 
@@ -896,7 +911,7 @@ export function TradeVoucherForm({
                           <FieldError name={`items.${idx}.freeQuantity`} />
                         </td>
                       )}
-                      <td><MoneyInput className="input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm" value={l.rate} onValueChange={(v) => update(l.key, { rate: v })} aria-label={t("দর")} /></td>
+                      <td><MoneyInput className={`input-num w-24 min-w-[90px] text-center font-bold text-gray-900 border rounded px-2 py-1.5 focus:ring-1 text-base sm:text-sm${rateClass(l)}`} aria-invalid={rateMissing(l)} value={l.rate} onValueChange={(v) => update(l.key, { rate: v })} aria-label={t("দর")} />{rateNote(l)}</td>
                       <td><MoneyInput className="input-num w-20 min-w-[70px] text-center border rounded px-2 py-1.5 text-base sm:text-sm" value={l.discount} placeholder="0" onValueChange={(v) => update(l.key, { discount: v })} aria-label={t("ছাড়")} /></td>
                       <td className="num min-w-[110px] text-right font-bold whitespace-nowrap">{formatMoney(lineAmount({ quantity: Number(l.quantity) || 0, unitPrice: Number(l.rate) || 0, discount: Number(l.discount) || 0 }), currency)}</td>
                       <td>{lines.length > 1 && <button type="button" className="btn-ghost btn-sm text-credit" aria-label={t("সারি মুছুন")} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>✕</button>}</td>
