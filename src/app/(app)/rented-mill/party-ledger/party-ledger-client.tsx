@@ -3,7 +3,7 @@
 import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createPartyPaymentAction } from "@/server/actions/rented-mill";
+import { createPartyPaymentAction, createRentedMillPartyAction } from "@/server/actions/rented-mill";
 import type { RentedMillRole } from "@/lib/rented-mill-types";
 import { formatBnCurrency } from "@/lib/format";
 
@@ -37,6 +37,49 @@ export function PartyLedgerClient({
   const [amount, setAmount] = useState<number | "">("");
   const [paymentMethod, setPaymentMethod] = useState("নগদ");
   const [notes, setNotes] = useState("");
+
+  // New party form
+  const emptyParty = { name: "", phone: "", address: "", isSelfParty: false };
+  const [showPartyModal, setShowPartyModal] = useState(false);
+  const [party, setParty] = useState(emptyParty);
+  const [openingBalance, setOpeningBalance] = useState<number | "">("");
+  const [openingBags, setOpeningBags] = useState<number | "">("");
+  const [openingPaddyKg, setOpeningPaddyKg] = useState<number | "">("");
+
+  async function handlePartySubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!party.name.trim()) {
+      setErrorMsg("পার্টির নাম লিখুন।");
+      return;
+    }
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    const fd = new FormData();
+    fd.append("name", party.name);
+    fd.append("phone", party.phone);
+    fd.append("address", party.address);
+    fd.append("isSelfParty", String(party.isSelfParty));
+    fd.append("openingBalance", String(openingBalance || 0));
+    fd.append("openingBags", String(openingBags || 0));
+    fd.append("openingPaddyKg", String(openingPaddyKg || 0));
+    try {
+      const res = await createRentedMillPartyAction(fd);
+      if (res.ok) {
+        setShowPartyModal(false);
+        setParty(emptyParty);
+        setOpeningBalance("");
+        setOpeningBags("");
+        setOpeningPaddyKg("");
+        router.refresh();
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "পার্টি সংরক্ষণ করতে সমস্যা হয়েছে।");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   const activeParty = parties.find((p) => p.id === (selectedPartyId || targetPartyId));
 
@@ -126,6 +169,18 @@ export function PartyLedgerClient({
             <button
               type="button"
               onClick={() => {
+                setErrorMsg(null);
+                setShowPartyModal(true);
+              }}
+              className="btn-secondary flex items-center gap-1.5 text-xs sm:text-sm font-bold"
+            >
+              + নতুন পার্টি
+            </button>
+          )}
+          {role !== "PARTNER" && (
+            <button
+              type="button"
+              onClick={() => {
                 if (selectedPartyId) {
                   setTargetPartyId(selectedPartyId);
                 }
@@ -174,6 +229,62 @@ export function PartyLedgerClient({
           </button>
         </div>
       </div>
+
+      {/* New Party Modal */}
+      {showPartyModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 no-print">
+          <form onSubmit={handlePartySubmit} className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-3.5 sm:px-6 sm:py-4">
+              <h3 className="text-base font-bold text-ink-900">নতুন পার্টি</h3>
+              <button type="button" onClick={() => setShowPartyModal(false)} aria-label="বন্ধ করুন" className="text-ink-400 hover:text-ink-700 text-lg font-bold">
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-3.5 text-xs sm:text-sm">
+              {errorMsg && <div className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700 font-medium">{errorMsg}</div>}
+              <div>
+                <label htmlFor="np-name" className="mb-1 block font-semibold text-ink-700">পার্টির নাম *</label>
+                <input id="np-name" autoFocus className="input w-full" value={party.name} onChange={(e) => setParty({ ...party, name: e.target.value })} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="np-phone" className="mb-1 block font-semibold text-ink-700">মোবাইল</label>
+                  <input id="np-phone" className="input w-full" inputMode="tel" value={party.phone} onChange={(e) => setParty({ ...party, phone: e.target.value })} />
+                </div>
+                <div>
+                  <label htmlFor="np-address" className="mb-1 block font-semibold text-ink-700">ঠিকানা</label>
+                  <input id="np-address" className="input w-full" value={party.address} onChange={(e) => setParty({ ...party, address: e.target.value })} />
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-ink-800 cursor-pointer">
+                <input type="checkbox" checked={party.isSelfParty} onChange={(e) => setParty({ ...party, isSelfParty: e.target.checked })} className="rounded border-rule text-brand-600" />
+                <span>নিজেদের পার্টি / আল্লাহর দান এন্টারপ্রাইজ (Self Party)</span>
+              </label>
+              <fieldset className="rounded-lg border border-dashed border-rule p-3">
+                <legend className="px-1 text-xs font-semibold text-slate-500">প্রারম্ভিক হিসাব (ঐচ্ছিক)</legend>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ink-700">বকেয়া (৳)</label>
+                    <NumericField value={openingBalance} onValueChange={setOpeningBalance} className="input w-full" placeholder="0" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ink-700">ধানের বস্তা</label>
+                    <NumericField value={openingBags} onValueChange={setOpeningBags} className="input w-full" placeholder="0" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ink-700">ধান (কেজি)</label>
+                    <NumericField value={openingPaddyKg} onValueChange={setOpeningPaddyKg} className="input w-full" placeholder="0" />
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+            <div className="flex shrink-0 justify-end gap-2 border-t border-rule px-5 py-3 sm:px-6">
+              <button type="button" onClick={() => setShowPartyModal(false)} className="btn-secondary text-xs sm:text-sm">বাতিল</button>
+              <button type="submit" disabled={isSubmitting} className="btn-primary text-xs sm:text-sm">{isSubmitting ? "সংরক্ষণ হচ্ছে…" : "পার্টি সংরক্ষণ করুন"}</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Money Receipt / Payment Modal */}
       {showPaymentModal && (

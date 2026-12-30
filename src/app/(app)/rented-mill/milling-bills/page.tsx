@@ -165,7 +165,8 @@ export default async function MillingBillsPage({
         p.bills.reduce((s, b) => s + b.paidAmount, 0),
       0
     );
-  const totalDueAmount = Math.max(0, totalBillAmount - totalPaidAmount);
+  const openingDue = parties.reduce((sum, p) => sum + (!filterPartyId || p.id === filterPartyId ? p.openingBalance : 0), 0);
+  const totalDueAmount = Math.max(0, openingDue + totalBillAmount - totalPaidAmount);
   const totalBags =
     paddyReceipts.reduce((sum, r) => sum + r.bagsCount, 0) +
     manualBills.reduce((sum, b) => sum + (b.unit === "বস্তা" ? b.paddyQuantity : 0), 0);

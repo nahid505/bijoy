@@ -54,7 +54,9 @@ export default async function DryerMillingReportPage({
   const partiesForClient = allParties.map((p) => {
     const totalReceived = p.paddyReceipts.reduce((s, r) => s + r.standardBags75kg, 0);
     const totalUsed = p.dryerMillings.reduce((s, m) => s + m.usedBags, 0);
-    const stock = Math.max(0, totalReceived - totalUsed);
+    // opening paddy in standard 75 kg bags (by weight when it was given, else the bag count)
+    const opening = p.openingPaddyKg > 0 ? p.openingPaddyKg / 75 : p.openingBags;
+    const stock = Math.max(0, opening + totalReceived - totalUsed);
     partyStockMap.set(p.id, stock);
     return {
       id: p.id,

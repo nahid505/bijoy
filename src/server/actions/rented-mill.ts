@@ -489,21 +489,22 @@ export async function createRentedMillPartyAction(formData: FormData) {
   const address = String(formData.get("address") || "").trim() || null;
   const isSelfParty = formData.get("isSelfParty") === "true" || formData.get("isSelfParty") === "on";
   const openingBalance = parseFloat(String(formData.get("openingBalance") || "0")) || 0;
+  const openingBags = parseSafeInt(formData.get("openingBags"), 0);
+  const openingPaddyKg = parseSafeFloat(formData.get("openingPaddyKg"), 0);
 
-  if (!name) throw new Error("পার্টির নাম দেওয়া বাধ্যতামূলক।");
+  // returned, not thrown: a thrown message is hidden from the user in production
+  if (!name) return { ok: false as const, message: "পার্টির নাম দেওয়া বাধ্যতামূলক।" };
+  if (openingBalance < 0 || openingBags < 0 || openingPaddyKg < 0) return { ok: false as const, message: "প্রারম্ভিক হিসাব ঋণাত্মক হতে পারবে না।" };
+  if (await prisma.rentedMillParty.findFirst({ where: { name, phone }, select: { id: true } })) {
+    return { ok: false as const, message: "এই নাম ও মোবাইলের পার্টি আগে থেকেই আছে।" };
+  }
 
   const party = await prisma.rentedMillParty.create({
-    data: {
-      name,
-      phone,
-      address,
-      isSelfParty,
-      openingBalance,
-    },
+    data: { name, phone, address, isSelfParty, openingBalance, openingBags, openingPaddyKg },
   });
 
   revalidatePath("/rented-mill", "layout");
-  return { ok: true, partyId: party.id, message: "পার্টি সফলভাবে যোগ করা হয়েছে।" };
+  return { ok: true as const, partyId: party.id, message: "পার্টি সফলভাবে যোগ করা হয়েছে।" };
 }
 
 // ───────────────────────────── 3. ধান ছাটাই বিল ─────────────────────────────

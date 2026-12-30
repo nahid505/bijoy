@@ -2413,6 +2413,8 @@ model RentedMillParty {
   address        String?
   isSelfParty    Boolean                  @default(false)
   openingBalance Float                    @default(0)
+  openingBags    Int                      @default(0)
+  openingPaddyKg Float                    @default(0)
   bills          RentedMillBill[]
   payments       RentedMillPayment[]
   paddyReceipts  RentedMillPaddyReceipt[]

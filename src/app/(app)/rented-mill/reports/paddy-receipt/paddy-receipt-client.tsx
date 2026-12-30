@@ -2,6 +2,7 @@
 
 import { NumericField } from "@/components/numeric-field";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPaddyReceiptAction, deletePaddyReceiptAction } from "@/server/actions/rented-mill";
 import type { RentedMillRole } from "@/lib/rented-mill-types";
@@ -35,12 +36,6 @@ export function PaddyReceiptClient({
   }
 
   const [partyId, setPartyId] = useState("");
-  const [isNewParty, setIsNewParty] = useState(false);
-  const [newPartyName, setNewPartyName] = useState("");
-  const [partyPhone, setPartyPhone] = useState("");
-  const [partyAddress, setPartyAddress] = useState("");
-  const [isSelfParty, setIsSelfParty] = useState(false);
-
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [receiptTime, setReceiptTime] = useState("");
   const [paddyName, setPaddyName] = useState("ব্রি-২৮");
@@ -73,12 +68,6 @@ export function PaddyReceiptClient({
 
     const fd = new FormData();
     fd.append("partyId", partyId);
-    if (isNewParty) {
-      fd.append("newPartyName", newPartyName);
-      fd.append("partyPhone", partyPhone);
-      fd.append("partyAddress", partyAddress);
-      fd.append("isSelfParty", String(isSelfParty));
-    }
     fd.append("date", date);
     fd.append(
       "receiptTime",
@@ -106,8 +95,6 @@ export function PaddyReceiptClient({
         setManualDhalta("");
         setReceiptTime("");
         setNotes("");
-        setIsNewParty(false);
-        setNewPartyName("");
         router.refresh();
       }
     } catch (err: any) {
@@ -164,69 +151,25 @@ export function PaddyReceiptClient({
                   <label className="text-xs font-semibold text-ink-800">
                     পার্টি নির্বাচন <span className="text-red-500">*</span>
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNewParty(!isNewParty);
-                      if (!isNewParty) setPartyId("");
-                    }}
-                    className="text-[11px] text-brand-600 font-semibold hover:underline"
-                  >
-                    {isNewParty ? "পূর্বের পার্টি তালিকা" : "+ নতুন পার্টি লিখুন"}
-                  </button>
+                  <Link prefetch={false} href="/rented-mill/party-ledger" className="text-[11px] text-brand-600 font-semibold hover:underline">
+                    পার্টি খতিয়ান →
+                  </Link>
                 </div>
 
-                {isNewParty ? (
-                  <div className="space-y-2 rounded-lg border border-dashed border-brand-300 bg-brand-50/50 p-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder="নতুন পার্টির নাম লিখুন *"
-                      value={newPartyName}
-                      onChange={(e) => setNewPartyName(e.target.value)}
-                      className="w-full rounded-md border border-rule bg-white px-3 py-1.5 text-xs"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="মোবাইল নম্বর"
-                        value={partyPhone}
-                        onChange={(e) => setPartyPhone(e.target.value)}
-                        className="w-full rounded-md border border-rule bg-white px-3 py-1.5 text-xs"
-                      />
-                      <input
-                        type="text"
-                        placeholder="ঠিকানা (গ্রাম/এলাকা)"
-                        value={partyAddress}
-                        onChange={(e) => setPartyAddress(e.target.value)}
-                        className="w-full rounded-md border border-rule bg-white px-3 py-1.5 text-xs"
-                      />
-                    </div>
-                    <label className="flex items-center gap-2 text-xs text-ink-800 cursor-pointer pt-1">
-                      <input
-                        type="checkbox"
-                        checked={isSelfParty}
-                        onChange={(e) => setIsSelfParty(e.target.checked)}
-                        className="rounded border-rule text-brand-600"
-                      />
-                      <span>নিজেদের পার্টি / আল্লাহর দান এন্টারপ্রাইজ (Self Party)</span>
-                    </label>
-                  </div>
-                ) : (
-                  <select
-                    required
-                    value={partyId}
-                    onChange={(e) => setPartyId(e.target.value)}
-                    className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-medium"
-                  >
-                    <option value="">-- পার্টি নির্বাচন করুন --</option>
-                    {parties.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} {p.address ? `(${p.address})` : ""} {p.isSelfParty ? "(নিজেদের পার্টি)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <select
+                  required
+                  value={partyId}
+                  onChange={(e) => setPartyId(e.target.value)}
+                  className="w-full rounded-md border border-rule bg-white px-3 py-2 text-xs font-medium"
+                >
+                  <option value="">-- পার্টি নির্বাচন করুন --</option>
+                  {parties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {p.address ? `(${p.address})` : ""} {p.isSelfParty ? "(নিজেদের পার্টি)" : ""}
+                    </option>
+                  ))}
+                </select>
+                {parties.length === 0 && <p className="mt-1 text-[11px] text-amber-700">আগে &quot;পার্টি খতিয়ান&quot; পেজ থেকে পার্টি যোগ করুন।</p>}
               </div>
 
               {/* তারিখ ও সময় */}

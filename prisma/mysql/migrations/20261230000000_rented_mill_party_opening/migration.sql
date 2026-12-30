@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE `RentedMillParty` ADD COLUMN `openingBags` INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN `openingPaddyKg` DOUBLE NOT NULL DEFAULT 0;

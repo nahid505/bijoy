@@ -55,8 +55,8 @@ export default async function RentedMillPartyLedgerPage({
       if (d.milledKg > 0) return acc + d.milledKg;
       return acc + d.usedBags * 75;
     }, 0);
-    const currentStock = totalReceivedBags - totalMilledBags;
-    const currentStockKg = Math.max(0, totalReceivedKg - totalMilledKg);
+    const currentStock = p.openingBags + totalReceivedBags - totalMilledBags;
+    const currentStockKg = Math.max(0, p.openingPaddyKg + totalReceivedKg - totalMilledKg);
 
     const receiptBills = p.paddyReceipts.reduce((acc, r) => acc + (r.totalBillAmount || 0), 0);
     const manualBills = p.bills.reduce((acc, b) => acc + (b.totalAmount || 0), 0);
@@ -65,7 +65,7 @@ export default async function RentedMillPartyLedgerPage({
     const billPaid = p.bills.reduce((acc, b) => acc + (b.paidAmount || 0), 0);
     const paymentPaid = p.payments.reduce((acc, pay) => acc + (pay.amount || 0), 0);
     const totalPaid = billPaid + paymentPaid;
-    const totalDue = Math.max(0, totalBilled - totalPaid);
+    const totalDue = Math.max(0, p.openingBalance + totalBilled - totalPaid);
 
     return {
       party: p,
@@ -174,8 +174,8 @@ export default async function RentedMillPartyLedgerPage({
     // Sort ascending by date
     rawStockEvents.sort((a, b) => a.date.getTime() - b.date.getTime());
 
-    let runningStock = 0;
-    let runningStockKg = 0;
+    let runningStock = p.openingBags;
+    let runningStockKg = p.openingPaddyKg;
     stockTimeline = rawStockEvents.map((evt) => {
       if (evt.type === "RECEIPT") {
         runningStock += evt.bags;
@@ -290,7 +290,7 @@ export default async function RentedMillPartyLedgerPage({
       return a.orderRank - b.orderRank;
     });
 
-    let runningDue = 0;
+    let runningDue = p.openingBalance;
     financialTimeline = rawFinancialEvents.map((evt) => {
       runningDue += evt.debit - evt.credit;
       return {
@@ -339,6 +339,12 @@ export default async function RentedMillPartyLedgerPage({
         selectedPartyId={selectedPartyId}
         role={role}
       />
+
+      {selectedData && (selectedData.party.openingBalance > 0 || selectedData.party.openingBags > 0 || selectedData.party.openingPaddyKg > 0) && (
+        <p className="mb-4 rounded-lg border border-rule bg-slate-50 px-4 py-2 text-xs sm:text-sm text-ink-800">
+          <b>প্রারম্ভিক হিসাব</b> (নিচের ব্যালেন্সে ধরা আছে): বকেয়া {formatBnCurrency(selectedData.party.openingBalance)} · ধান {toBn(selectedData.party.openingBags)} বস্তা · {toBn(selectedData.party.openingPaddyKg)} কেজি
+        </p>
+      )}
 
       {/* CASE 1: Specific Party Selected */}
       {selectedData ? (
