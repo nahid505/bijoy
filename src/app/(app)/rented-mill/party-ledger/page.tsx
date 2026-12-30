@@ -13,6 +13,7 @@ import {
 } from "../rented-mill-ui";
 import { PartyLedgerClient, type PartyOption } from "./party-ledger-client";
 import { PartyLedgerTabs } from "./party-ledger-tabs";
+import { splitBalance } from "@/lib/rented-mill-balance";
 import {
   ReceiptRowActions,
   DryerMillingRowActions,
@@ -65,7 +66,7 @@ export default async function RentedMillPartyLedgerPage({
     const billPaid = p.bills.reduce((acc, b) => acc + (b.paidAmount || 0), 0);
     const paymentPaid = p.payments.reduce((acc, pay) => acc + (pay.amount || 0), 0);
     const totalPaid = billPaid + paymentPaid;
-    const totalDue = Math.max(0, p.openingBalance + totalBilled - totalPaid);
+    const { due: totalDue, advance: totalAdvance } = splitBalance(p.openingBalance + totalBilled - totalPaid);
 
     return {
       party: p,
@@ -79,6 +80,7 @@ export default async function RentedMillPartyLedgerPage({
       totalBilled,
       totalPaid,
       totalDue,
+      totalAdvance,
     };
   });
 
@@ -90,6 +92,7 @@ export default async function RentedMillPartyLedgerPage({
     isSelfParty: s.party.isSelfParty,
     currentStock: s.currentStock,
     totalDue: s.totalDue,
+    totalAdvance: s.totalAdvance,
   }));
 
   const selectedData = selectedPartyId
@@ -315,6 +318,7 @@ export default async function RentedMillPartyLedgerPage({
   const grandTotalBilled = partySummaries.reduce((acc, s) => acc + s.totalBilled, 0);
   const grandTotalPaid = partySummaries.reduce((acc, s) => acc + s.totalPaid, 0);
   const grandTotalDue = partySummaries.reduce((acc, s) => acc + s.totalDue, 0);
+  const grandTotalAdvance = partySummaries.reduce((acc, s) => acc + s.totalAdvance, 0);
 
   return (
     <div className="space-y-6">
@@ -338,6 +342,8 @@ export default async function RentedMillPartyLedgerPage({
         parties={partyOptions}
         selectedPartyId={selectedPartyId}
         role={role}
+        millName={settings.millName}
+        millAddress={settings.millAddress}
       />
 
       {selectedData && (selectedData.party.openingBalance > 0 || selectedData.party.openingBags > 0 || selectedData.party.openingPaddyKg > 0) && (
@@ -378,7 +384,7 @@ export default async function RentedMillPartyLedgerPage({
             </div>
 
             {/* 4 Summary KPI Tiles */}
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
                 <p className="text-[11px] font-semibold text-emerald-800">🌾 হাতে থাকা ধান মজুদ</p>
                 <p className="mt-1 text-xl sm:text-2xl font-black text-emerald-950">
@@ -422,7 +428,17 @@ export default async function RentedMillPartyLedgerPage({
                   {formatBnCurrency(selectedData.totalDue)}
                 </p>
                 <p className="mt-0.5 text-[10px] text-ink-500">
-                  {selectedData.totalDue > 0 ? "পরিশোধ বাকি রয়েছে" : "কোনো বকেয়া নেই"}
+                  {selectedData.totalDue > 0 ? "পরিশোধ বাকি রয়েছে" : "কোনো বকেয়া নেই"}
+                </p>
+              </div>
+
+              <div className={`rounded-xl border p-3 ${selectedData.totalAdvance > 0 ? "border-green-300 bg-green-50" : "border-slate-200 bg-slate-50/50"}`}>
+                <p className="text-[11px] font-semibold text-green-800">✅ অগ্রিম / ক্রেডিট</p>
+                <p className={`mt-1 text-xl sm:text-2xl font-black ${selectedData.totalAdvance > 0 ? "text-green-700" : "text-slate-800"}`}>
+                  {formatBnCurrency(selectedData.totalAdvance)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-ink-500">
+                  {selectedData.totalAdvance > 0 ? "পার্টির টাকা অগ্রিম জমা আছে" : "কোনো অগ্রিম নেই"}
                 </p>
               </div>
             </div>
@@ -619,8 +635,8 @@ export default async function RentedMillPartyLedgerPage({
                         <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-emerald-700">
                           {row.credit > 0 ? formatBnCurrency(row.credit) : "—"}
                         </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums font-black text-red-800 bg-red-50/30">
-                          {formatBnCurrency(row.balanceDue)}
+                        <td className={`py-2.5 px-3 text-right tabular-nums font-black ${row.balanceDue < 0 ? "text-green-700 bg-green-50/50" : "text-red-800 bg-red-50/30"}`}>
+                          {row.balanceDue < 0 ? `অগ্রিম ${formatBnCurrency(-row.balanceDue)}` : formatBnCurrency(row.balanceDue)}
                         </td>
                         {role !== "PARTNER" && (
                           <td className="py-2.5 px-3 text-center no-print print:hidden">
@@ -661,8 +677,8 @@ export default async function RentedMillPartyLedgerPage({
                       <td className="py-2.5 px-3 text-right font-black text-emerald-800">
                         {formatBnCurrency(selectedData.totalPaid)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-black text-red-800 bg-red-100/60">
-                        {formatBnCurrency(selectedData.totalDue)}
+                      <td className={`py-2.5 px-3 text-right font-black ${selectedData.totalAdvance > 0 ? "text-green-800 bg-green-100/60" : "text-red-800 bg-red-100/60"}`}>
+                        {selectedData.totalAdvance > 0 ? `অগ্রিম ${formatBnCurrency(selectedData.totalAdvance)}` : formatBnCurrency(selectedData.totalDue)}
                       </td>
                       {role !== "PARTNER" && <td className="no-print print:hidden"></td>}
                     </tr>
@@ -692,7 +708,7 @@ export default async function RentedMillPartyLedgerPage({
         /* CASE 2: No specific party selected -> All Parties Summary */
         <div className="space-y-6">
           {/* Top KPI Cards for All Parties */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <div className="rounded-xl border border-rule bg-white p-4 shadow-xs">
               <p className="text-xs font-semibold text-ink-600">👥 মোট পার্টি সংখ্যা</p>
               <p className="mt-1 text-2xl font-black text-ink-900">
@@ -724,6 +740,14 @@ export default async function RentedMillPartyLedgerPage({
               </p>
               <p className="mt-0.5 text-[10px] text-red-600">সব পার্টির মোট বাকি</p>
             </div>
+
+            <div className="rounded-xl border border-green-300 bg-green-50 p-4 shadow-xs">
+              <p className="text-xs font-semibold text-green-800">✅ সর্বমোট অগ্রিম / ক্রেডিট</p>
+              <p className="mt-1 text-2xl font-black text-green-700">
+                {formatBnCurrency(grandTotalAdvance)}
+              </p>
+              <p className="mt-0.5 text-[10px] text-green-700">পার্টিদের অগ্রিম জমা</p>
+            </div>
           </div>
 
           {/* Master Table of All Parties */}
@@ -754,13 +778,16 @@ export default async function RentedMillPartyLedgerPage({
                     <th className="py-2.5 px-3 text-right bg-red-50/60 font-black text-red-950">
                       মোট বাকি (Due)
                     </th>
+                    <th className="py-2.5 px-3 text-right bg-green-50/60 font-black text-green-950">
+                      অগ্রিম / ক্রেডিট
+                    </th>
                     <th className="py-2.5 px-3 text-center no-print print:hidden">খতিয়ান বিবরণ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule font-medium">
                   {partySummaries.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-8 text-center text-ink-400">
+                      <td colSpan={11} className="py-8 text-center text-ink-400">
                         এখনো কোনো পার্টি যুক্ত করা হয়নি।
                       </td>
                     </tr>
@@ -809,6 +836,15 @@ export default async function RentedMillPartyLedgerPage({
                         }`}>
                           {formatBnCurrency(s.totalDue)}
                         </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums font-black bg-green-50/30">
+                          {s.totalAdvance > 0 ? (
+                            <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 text-green-800">
+                              {formatBnCurrency(s.totalAdvance)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-600">{formatBnCurrency(0)}</span>
+                          )}
+                        </td>
                         <td className="py-2.5 px-3 text-center no-print print:hidden">
                           <Link
                             href={`/rented-mill/party-ledger?partyId=${s.party.id}`}
@@ -853,6 +889,9 @@ export default async function RentedMillPartyLedgerPage({
                       </td>
                       <td className="py-3 px-3 text-right text-red-800 font-black bg-red-100/60">
                         {formatBnCurrency(grandTotalDue)}
+                      </td>
+                      <td className="py-3 px-3 text-right text-green-800 font-black bg-green-100/60">
+                        {formatBnCurrency(grandTotalAdvance)}
                       </td>
                       <td className="no-print print:hidden"></td>
                     </tr>

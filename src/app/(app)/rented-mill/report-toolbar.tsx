@@ -27,7 +27,7 @@ function cellValue(raw: string): Cell {
   return text;
 }
 
-function scrapeTables(): { name: string; rows: Cell[][] }[] {
+export function scrapeTables(): { name: string; rows: Cell[][] }[] {
   const tables = Array.from(document.querySelectorAll<HTMLTableElement>("table.rented-mill-report-table"));
   return tables.map((t, i) => {
     const heading = t.closest("div")?.parentElement?.querySelector("h2")?.textContent?.trim();
@@ -56,6 +56,13 @@ function download(blob: Blob, name: string) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Posts the scraped tables to the module's xlsx route and saves the file. */
+export async function downloadReportXlsx(body: ExportPayload, fileName: string, exportUrl = "/api/rented-mill/export") {
+  const res = await fetch(exportUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(String(res.status));
+  download(await res.blob(), fileName);
 }
 
 const csvEscape = (v: Cell) => {
@@ -114,13 +121,7 @@ export function ReportToolbar({
   async function exportXlsx() {
     setBusy("xlsx");
     try {
-      const res = await fetch(exportUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload()),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      download(await res.blob(), `${fileName}-${from}${single ? "" : `_${to}`}.xlsx`);
+      await downloadReportXlsx(payload(), `${fileName}-${from}${single ? "" : `_${to}`}.xlsx`, exportUrl);
     } catch {
       alert("Excel ফাইল তৈরি করা যায়নি, আবার চেষ্টা করুন।");
     } finally {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPartyPaymentAction, createRentedMillPartyAction } from "@/server/actions/rented-mill";
 import type { RentedMillRole } from "@/lib/rented-mill-types";
+import { downloadReportXlsx, scrapeTables } from "../report-toolbar";
 import { formatBnCurrency } from "@/lib/format";
 
 export interface PartyOption {
@@ -15,13 +16,18 @@ export interface PartyOption {
   isSelfParty: boolean;
   currentStock: number;
   totalDue: number;
+  totalAdvance: number;
 }
 
 export function PartyLedgerClient({
   parties,
   selectedPartyId,
   role,
+  millName,
+  millAddress,
 }: {
+  millName: string;
+  millAddress: string;
   parties: PartyOption[];
   selectedPartyId?: string;
   role?: RentedMillRole;
@@ -78,6 +84,26 @@ export function PartyLedgerClient({
       setErrorMsg(err?.message || "পার্টি সংরক্ষণ করতে সমস্যা হয়েছে।");
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  const [exporting, setExporting] = useState(false);
+  async function exportXlsx() {
+    setExporting(true);
+    try {
+      const name = parties.find((p) => p.id === selectedPartyId)?.name;
+      // the tables on screen, so the file always matches what is shown (due and advance columns included)
+      await downloadReportXlsx({
+        title: name ? `পার্টি খতিয়ান — ${name}` : "পার্টি খতিয়ান — সকল পার্টি",
+        millName,
+        millAddress,
+        rangeLabel: "শুরু থেকে আজ পর্যন্ত",
+        sheets: scrapeTables().map((s, i) => ({ ...s, name: name ? (i === 0 ? "ধান স্টক" : "আর্থিক লেনদেন") : "সারসংক্ষেপ" })),
+      }, "party-ledger.xlsx");
+    } catch {
+      alert("Excel ফাইল তৈরি করা যায়নি, আবার চেষ্টা করুন।");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -147,7 +173,7 @@ export function PartyLedgerClient({
             <option value="">-- সকল পার্টির সার্বিক খতিয়ান --</option>
             {parties.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} {p.phone ? `(${p.phone})` : ""} {p.totalDue > 0 ? `· বাকি: ৳${p.totalDue}` : ""}
+                {p.name} {p.phone ? `(${p.phone})` : ""} {p.totalDue > 0 ? `· বাকি: ৳${p.totalDue}` : ""} {p.totalAdvance > 0 ? `· অগ্রিম: ৳${p.totalAdvance}` : ""}
               </option>
             ))}
           </select>
@@ -213,6 +239,15 @@ export function PartyLedgerClient({
               সব একসাথে প্রিন্ট (Print Both)
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={exportXlsx}
+            disabled={exporting}
+            className="btn-secondary flex items-center gap-1.5 text-xs sm:text-sm font-semibold"
+          >
+            📗 {exporting ? "তৈরি হচ্ছে…" : "Excel (XLSX)"}
+          </button>
 
           <button
             type="button"
@@ -326,13 +361,13 @@ export function PartyLedgerClient({
                   <option value="">পার্টি নির্বাচন করুন</option>
                   {parties.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} {p.phone ? `(${p.phone})` : ""} · বর্তমান বাকি: {formatBnCurrency(p.totalDue)}
+                      {p.name} {p.phone ? `(${p.phone})` : ""} · {p.totalAdvance > 0 ? `অগ্রিম: ${formatBnCurrency(p.totalAdvance)}` : `বর্তমান বাকি: ${formatBnCurrency(p.totalDue)}`}
                     </option>
                   ))}
                 </select>
                 {activeParty && (
                   <p className="mt-1 text-[11px] text-amber-700 font-semibold">
-                    বর্তমান মোট বাকি: {formatBnCurrency(activeParty.totalDue)}
+                    {activeParty.totalAdvance > 0 ? `অগ্রিম জমা আছে: ${formatBnCurrency(activeParty.totalAdvance)}` : `বর্তমান মোট বাকি: ${formatBnCurrency(activeParty.totalDue)}`}
                   </p>
                 )}
               </div>
