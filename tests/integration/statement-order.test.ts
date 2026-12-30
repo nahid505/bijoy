@@ -164,6 +164,14 @@ run("Party Statement & History Newest-First Ordering Tests", () => {
     expect(ascRep.rows[0].cells.balance).toBe(1000);
     expect(ascRep.rows[1].cells.debit).toBe(5000); // 10 Nov sale first in ASC
 
+    // the transaction type filter keeps only that type; totals are of the rows shown, balances stay real
+    const only = await ledgerReport(appCtx, { accountId: customerAccountId, from: "2026-11-01", to: "2026-11-30", txn: "RECEIVE" }, [customerAccountId], "কাস্টমার লেজার");
+    expect(only.rows.map((r) => r.cells.credit)).toEqual([1000, 3000, 4000]);
+    expect(only.rows.at(-1)!.cells.debit).toBe(0);
+    expect(only.rows.at(-1)!.cells.balance).toBe(4000);
+    const none = await ledgerReport(appCtx, { accountId: customerAccountId, from: "2026-11-01", to: "2026-11-30", txn: "PURCHASE" }, [customerAccountId], "কাস্টমার লেজার");
+    expect(none.rows).toHaveLength(1);
+
     // Test Payments Tab query order: newest payment first, with createdAt tie-breaker
     const payments = await prisma.journalEntry.findMany({
       where: { businessId, book: "GENERAL", accountId: customerAccountId, credit: { gt: 0 }, voucher: { type: { not: "OPENING" } } },

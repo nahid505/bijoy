@@ -16,6 +16,7 @@ import { ReportNotes, ReportSummary, ReportTable } from "./report-view";
 import { buildQuery, FilterField, PageHeader, PrintHeader } from "./ui";
 import { accountScopeWhere } from "@/server/party-scope";
 import { CompactReportFilter } from "./compact-report-filter";
+import { TXN_FILTERS } from "@/lib/txn-filter";
 
 /** Renders any registered report: filters (GET), summary, ruled table, print & CSV export. */
 export async function ReportPage({
@@ -100,11 +101,13 @@ export async function ReportPage({
               q={params.q ?? ""}
               verification={params.verification ?? ""}
               keepParams={Object.fromEntries(
-                Object.entries(params).filter(([k, v]) => v && !["from", "to", "q", "verification"].includes(k))
+                Object.entries(params).filter(([k, v]) => v && !["from", "to", "q", "verification", "txn"].includes(k))
               )}
               showRange={f.has("range")}
               showQ={f.has("q")}
               showVerification={f.has("verification")}
+              txn={params.txn ?? ""}
+              showTxn={f.has("txnType")}
             />
           </div>
         )}
@@ -194,6 +197,14 @@ export async function ReportPage({
                 <option value="VERIFIED">শুধু অনুমোদিত</option>
                 <option value="UNVERIFIED">অপেক্ষমাণ (Pending)</option>
                 <option value="REJECTED">রিজেক্টেড</option>
+              </select>
+            </FilterField>
+          )}
+          {f.has("txnType") && (
+            <FilterField label="লেনদেনের ধরন">
+              <select name="txn" defaultValue={params.txn ?? ""} className="input w-40">
+                <option value="">সকল লেনদেন</option>
+                {TXN_FILTERS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>
             </FilterField>
           )}

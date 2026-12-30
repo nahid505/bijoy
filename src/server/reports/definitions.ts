@@ -6,6 +6,7 @@ import { naturalBalance, VOUCHER_TYPES, type Nature, type VoucherTypeKey } from 
 import { dayRange, formatDate, formatDrCr, formatMoney, toBnDigits, toDateInput } from "@/lib/format";
 import { reportPeriod } from "../period";
 import { listAccounts, partySummaries, statement } from "../services/ledger";
+import { txnFilter } from "@/lib/txn-filter";
 import { balanceSheet, profitAndLoss, trialBalance } from "../services/report";
 import { calculateInventoryValuation } from "../services/valuation";
 import type { ReportDef, ReportParams, ReportResult, ReportRow } from "./types";
@@ -37,7 +38,11 @@ export async function ledgerReport(ctx: AppContext, p: ReportParams, accountIds:
     : undefined;
   const st = await statement(ctx.business.id, accountIds, range, { book, parts, verificationStatus });
   const q = p.q?.trim().toLowerCase();
-  const lines = q ? st.lines.filter((l) => `${l.voucherNo} ${l.narration ?? ""} ${l.against} ${l.enteredBy ?? ""}`.toLowerCase().includes(q)) : st.lines;
+  const txn = txnFilter(p.txn);
+  const ofType = txn ? st.lines.filter((l) => (txn.voucherTypes as readonly string[]).includes(l.voucherType)) : st.lines;
+  const lines = q ? ofType.filter((l) => `${l.voucherNo} ${l.narration ?? ""} ${l.against} ${l.enteredBy ?? ""}`.toLowerCase().includes(q)) : ofType;
+  // under a type filter the totals are those of the rows shown; the balances stay the ledger's real ones
+  const sum = (side: "debit" | "credit") => Math.round(lines.reduce((s, l) => s + (l[side] || 0), 0) * 100) / 100;
   const displayLines = p.order === "asc" ? lines : [...lines].reverse();
   const openingRow: ReportRow = {
     kind: "group",
@@ -62,14 +67,14 @@ export async function ledgerReport(ctx: AppContext, p: ReportParams, accountIds:
     kind: "total",
     cells: {
       date: null,
-      voucher: "মোট / সমাপনী ব্যালেন্স",
+      voucher: txn ? `মোট (${txn.label}) / সমাপনী ব্যালেন্স` : "মোট / সমাপনী ব্যালেন্স",
       type: "",
       rawType: "",
       against: "",
       narration: "",
       createdBy: "",
-      debit: st.totalDebit,
-      credit: st.totalCredit,
+      debit: txn ? sum("debit") : st.totalDebit,
+      credit: txn ? sum("credit") : st.totalCredit,
       balance: st.closing,
       verificationStatus: null,
       verifiedBy: null,
@@ -97,12 +102,14 @@ export async function ledgerReport(ctx: AppContext, p: ReportParams, accountIds:
       verificationNote: l.verificationNote ?? null,
     },
   }));
+  // the opening balance is not a transaction of any type
+  const opening = txn ? [] : [openingRow];
   const rows: ReportRow[] = p.order === "asc"
-    ? [openingRow, ...lineRows, totalRow]
-    : [...lineRows, openingRow, totalRow];
+    ? [...opening, ...lineRows, totalRow]
+    : [...lineRows, ...opening, totalRow];
   return {
     title,
-    subtitle: periodText(from, to),
+    subtitle: txn ? `${periodText(from, to)} · শুধু ${txn.label}` : periodText(from, to),
     isLedger: true,
     columns: [
       { key: "date", label: "তারিখ", format: "date" },
@@ -344,7 +351,7 @@ export const REPORTS: ReportDef[] = [
     slug: "ledger",
     title: "লেজার রিপোর্ট",
     description: "যেকোনো হিসাবের বিস্তারিত খতিয়ান ও চলমান ব্যালেন্স",
-    filters: ["account", "range", "q", "verification"],
+    filters: ["account", "range", "q", "verification", "txnType"],
     permission: REPORT_ACCESS.ledgerReport,
     async run(ctx, p) {
       const account = p.accountId ? await prisma.account.findFirst({ where: { id: p.accountId, businessId: ctx.business.id } }) : null;

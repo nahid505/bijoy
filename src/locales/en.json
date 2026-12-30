@@ -5239,5 +5239,6 @@
   "SMS_HTTP_URL কনফিগার করা নেই": "SMS_HTTP_URL is not configured",
   "TIN (করদাতা শনাক্তকরণ)": "TIN (Taxpayer Identification)",
   "TrxID {0} এর {1} পাওয়া গেছে নিশ্চিত?": "Confirm receipt of {1} for TrxID {0}?",
-  "TrxID দিন": "Enter TrxID"
+  "TrxID দিন": "Enter TrxID",
+  "রিসিভ": "Receive"
 }
