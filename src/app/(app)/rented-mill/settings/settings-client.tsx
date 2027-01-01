@@ -211,7 +211,7 @@ export function RentedMillSettingsClient({
 
             <div>
               <label className="block text-xs font-semibold text-ink-800 mb-1">
-                মাসিক মিল ভাড়া (টাকা) <span className="text-red-500">*</span>
+                মাসিক মিল ভাড়া (টাকা) <span className="text-red-500">*</span>
               </label>
               <input
                 type="text" inputMode="decimal" data-numeric

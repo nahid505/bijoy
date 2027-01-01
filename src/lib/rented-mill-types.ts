@@ -15,20 +15,38 @@ export function parseDryerNames(raw?: string | null): string[] {
 }
 
 export const DEFAULT_EXPENSE_CATEGORIES = [
-  "মাসিক মিল ভাড়া",
+  "মাসিক মিল ভাড়া",
   "বিদ্যুৎ বিল",
   "লেবার খরচ",
   "কর্মচারীর বেতন",
-  "যন্ত্রাংশ ক্রয়",
+  "যন্ত্রাংশ ক্রয়",
   "অন্যান্য খরচ",
 ];
+
+/**
+ * One spelling per expense head. Bangla ড় ঢ় য় can be typed as one code point or as letter + nukta;
+ * they look the same but compare as different strings, which listed a head twice. NFC is the stored form.
+ */
+export function cleanCategory(name: string): string {
+  return name.normalize("NFC").trim();
+}
+
+/** Cleans a head list and drops repeats (ignoring spelling form and letter case). */
+export function uniqueCategories(names: readonly unknown[]): string[] {
+  const seen = new Map<string, string>();
+  for (const raw of names) {
+    const name = cleanCategory(String(raw ?? ""));
+    if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+  }
+  return [...seen.values()];
+}
 
 export function parseExpenseCategories(raw?: string | null): string[] {
   if (!raw) return [...DEFAULT_EXPENSE_CATEGORIES];
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      const cleaned = parsed.map((s) => String(s).trim()).filter(Boolean);
+      const cleaned = uniqueCategories(parsed);
       return cleaned.length > 0 ? cleaned : [...DEFAULT_EXPENSE_CATEGORIES];
     }
   } catch {}

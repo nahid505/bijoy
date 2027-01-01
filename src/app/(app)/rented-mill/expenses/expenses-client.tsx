@@ -55,7 +55,7 @@ export function ExpensesClient({
 
   function handleCategoryChange(cat: string) {
     setCategory(cat);
-    if (cat === "মাসিক মিল ভাড়া") {
+    if (cat === "মাসিক মিল ভাড়া") {
       setAmount(monthlyRent);
       if (!description) setDescription("চলতি মাসের মিল ভাড়া পরিশোধ");
     }
@@ -121,7 +121,7 @@ export function ExpensesClient({
           type="button"
           onClick={() => {
             setErrorMsg(null);
-            setCategory(categoryList[0] || "মাসিক মিল ভাড়া");
+            setCategory(categoryList[0] || "মাসিক মিল ভাড়া");
             setAmount(monthlyRent);
             setDescription("চলতি মাসের মিল ভাড়া পরিশোধ");
             setShowModal(true);
@@ -192,7 +192,7 @@ export function ExpensesClient({
                 >
                   {categoryList.map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat} {cat === "মাসিক মিল ভাড়া" ? `(ডিফল্ট ${formatBnCurrency(monthlyRent)})` : ""}
+                      {cat} {cat === "মাসিক মিল ভাড়া" ? `(ডিফল্ট ${formatBnCurrency(monthlyRent)})` : ""}
                     </option>
                   ))}
                 </select>

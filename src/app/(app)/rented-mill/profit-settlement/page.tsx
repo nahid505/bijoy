@@ -104,11 +104,11 @@ export default async function ProfitSettlementPage({
   const totalIncome = totalMillingIncome + totalByproductIncome;
 
   const totalRentExpense = expenses
-    .filter((e) => e.category === "মাসিক মিল ভাড়া")
+    .filter((e) => e.category === "মাসিক মিল ভাড়া")
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalOtherExpense = expenses
-    .filter((e) => e.category !== "মাসিক মিল ভাড়া")
+    .filter((e) => e.category !== "মাসিক মিল ভাড়া")
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalExpense = totalRentExpense + totalOtherExpense;

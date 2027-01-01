@@ -6,6 +6,7 @@ import {
   EXPENSE_CATEGORIES,
   getRentedMillSettings,
   parseExpenseCategories,
+  cleanCategory,
   resolveRentedMillRole,
 } from "@/lib/rented-mill";
 import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
@@ -29,7 +30,7 @@ export default async function ExpenseDetailsReportPage({
 
   const sp = await searchParams;
   const shouldAutoPrint = sp.print === "true";
-  const filterCat = sp.category || "";
+  const filterCat = cleanCategory(sp.category || "");
 
   const configuredCategories = parseExpenseCategories(settings.expenseCategories);
 
@@ -238,7 +239,7 @@ export default async function ExpenseDetailsReportPage({
                   <td className="py-2.5 px-3 font-bold text-ink-900 print:text-black print:py-1 print:px-2">
                     <span
                       className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold print:p-0 ${
-                        exp.category === "মাসিক মিল ভাড়া"
+                        exp.category === "মাসিক মিল ভাড়া"
                           ? "bg-purple-100 text-purple-900"
                           : exp.category === "বিদ্যুৎ বিল"
                           ? "bg-yellow-100 text-yellow-900"

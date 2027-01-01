@@ -9,6 +9,8 @@ import {
   getRentedMillSettings,
   resolveRentedMillRole,
   parseExpenseCategories,
+  cleanCategory,
+  uniqueCategories,
 } from "@/lib/rented-mill";
 import bcrypt from "bcryptjs";
 import { logServerError, formatServerErrorInfo } from "@/lib/server-diagnostics";
@@ -243,12 +245,11 @@ export async function updateDryerNamesAction(dryerNames: string[]) {
 export async function updateExpenseCategoriesAction(categories: string[]) {
   try {
     await checkWriteAccess();
-    const cleaned = categories.map((s) => s.trim()).filter(Boolean);
+    const cleaned = uniqueCategories(categories);
     if (cleaned.length === 0) {
       return { ok: false as const, message: "কমপক্ষে একটি খরচের খতিয়ান থাকতে হবে।" };
     }
-    const uniqueCategories = Array.from(new Set(cleaned));
-    const jsonStr = JSON.stringify(uniqueCategories);
+    const jsonStr = JSON.stringify(cleaned);
 
     await prisma.rentedMillSettings.upsert({
       where: { id: 1 },
@@ -269,7 +270,7 @@ export async function updateExpenseCategoriesAction(categories: string[]) {
     });
 
     revalidatePath("/rented-mill", "layout");
-    return { ok: true as const, categories: uniqueCategories, message: "খরচের খতিয়ান তালিকা সফলভাবে সংরক্ষিত হয়েছে।" };
+    return { ok: true as const, categories: cleaned, message: "খরচের খতিয়ান তালিকা সফলভাবে সংরক্ষিত হয়েছে।" };
   } catch (err) {
     return { ok: false as const, message: extractActionError(err, "খরচের খতিয়ান তালিকা সংরক্ষণ করতে সমস্যা হয়েছে।") };
   }
@@ -278,14 +279,14 @@ export async function updateExpenseCategoriesAction(categories: string[]) {
 export async function addExpenseCategoryAction(newCategory: string) {
   try {
     await checkWriteAccess();
-    const trimmed = newCategory.trim();
+    const trimmed = cleanCategory(newCategory);
     if (!trimmed) {
       return { ok: false as const, message: "খরচের খতিয়ানের নাম খালি রাখা যাবে না।" };
     }
 
     const settings = await getRentedMillSettings();
     const current = parseExpenseCategories(settings.expenseCategories);
-    if (current.includes(trimmed)) {
+    if (current.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
       return { ok: true as const, category: trimmed, categories: current, message: `"${trimmed}" খতিয়ানটি পূর্বেই যুক্ত রয়েছে।` };
     }
 
@@ -818,9 +819,7 @@ export async function createRentedMillExpenseAction(formData: FormData) {
     const { ctx, role } = await checkWriteAccess();
 
     const category =
-      String(
-        formData.get("category") || formData.get("expenseCategory") || "অন্যান্য খরচ"
-      ).trim() || "অন্যান্য খরচ";
+      cleanCategory(String(formData.get("category") || formData.get("expenseCategory") || "")) || "অন্যান্য খরচ";
     const date = parseSafeDate(formData.get("date") || formData.get("expenseDate"));
 
     const rawAmount = formData.get("amount") || formData.get("expenseAmount") || "0";
@@ -911,9 +910,9 @@ export async function updateRentedMillExpenseAction(expenseId: string, formData:
 
     await checkEditOrDeleteAccess(expense.status);
 
-    const category =
-      String(formData.get("category") || formData.get("expenseCategory") || "").trim() ||
-      expense.category;
+    const category = cleanCategory(
+      String(formData.get("category") || formData.get("expenseCategory") || "").trim() || expense.category
+    );
     const date = parseSafeDate(formData.get("date") || formData.get("expenseDate"), expense.date);
     const rawAmount = formData.get("amount") || formData.get("expenseAmount") || "0";
     const amount = parseSafeFloat(rawAmount, 0);
@@ -1591,11 +1590,11 @@ export async function createSettlementAction(formData: FormData) {
   const totalIncome = totalMillingIncome + totalByproductIncome;
 
   const totalRentExpense = expenses
-    .filter((e) => e.category === "মাসিক মিল ভাড়া")
+    .filter((e) => e.category === "মাসিক মিল ভাড়া")
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalOtherExpense = expenses
-    .filter((e) => e.category !== "মাসিক মিল ভাড়া")
+    .filter((e) => e.category !== "মাসিক মিল ভাড়া")
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalExpense = totalRentExpense + totalOtherExpense;

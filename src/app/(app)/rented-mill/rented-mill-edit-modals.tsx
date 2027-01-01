@@ -21,6 +21,8 @@ import {
 import {
   type RentedMillRole,
   EXPENSE_CATEGORIES,
+  cleanCategory,
+  uniqueCategories,
   DEFAULT_DRYER_NAMES,
 } from "@/lib/rented-mill-types";
 import { formatBnCurrency, toBn, toDateInput } from "@/lib/format";
@@ -1054,16 +1056,14 @@ function EditExpenseForm({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const [category, setCategory] = useState(expense.category || EXPENSE_CATEGORIES[0]);
+  const [category, setCategory] = useState(() => cleanCategory(expense.category || EXPENSE_CATEGORIES[0]));
   const [date, setDate] = useState(() => toSafeDateInput(expense.date));
   const [amount, setAmount] = useState<number | "">(expense.amount ?? 0);
   const [paidTo, setPaidTo] = useState(expense.paidTo || "");
   const [description, setDescription] = useState(expense.description || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const categoryOptions = Array.from(
-    new Set([category, ...EXPENSE_CATEGORIES].filter(Boolean))
-  );
+  const categoryOptions = uniqueCategories([category, ...EXPENSE_CATEGORIES]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

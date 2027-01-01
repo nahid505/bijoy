@@ -507,7 +507,7 @@ export default async function RentedMillDashboardPage({
             </span>
           </div>
           <p className="mt-1 text-xs sm:text-sm text-slate-500">
-            হিসাবকাল: <b className="text-ink-800">{rangeLabel}</b> · মাসিক মিল ভাড়া:{" "}
+            হিসাবকাল: <b className="text-ink-800">{rangeLabel}</b> · মাসিক মিল ভাড়া:{" "}
             <b>{formatBnCurrency(settings.monthlyRent)}</b>
           </p>
         </div>

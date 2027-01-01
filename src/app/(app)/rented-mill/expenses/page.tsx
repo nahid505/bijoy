@@ -7,6 +7,8 @@ import {
   getRentedMillSettings,
   resolveRentedMillRole,
   parseExpenseCategories,
+  cleanCategory,
+  uniqueCategories,
 } from "@/lib/rented-mill";
 import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
 import {
@@ -31,7 +33,7 @@ export default async function RentedMillExpensesPage({
 
   const sp = await searchParams;
   const q = sp.q?.trim() || "";
-  const filterCat = sp.category || "";
+  const filterCat = cleanCategory(sp.category || "");
 
   const [expenses, pendingExpenses] = await Promise.all([
     prisma.rentedMillExpense.findMany({
@@ -75,9 +77,7 @@ export default async function RentedMillExpensesPage({
   const totalExpenseAmount = expenses.reduce((s, x) => s + x.amount, 0);
 
   const configuredCategories = parseExpenseCategories(settings.expenseCategories);
-  const displayCategories = Array.from(
-    new Set([...configuredCategories, ...expenses.map((x) => x.category || "অন্যান্য খরচ")])
-  );
+  const displayCategories = uniqueCategories([...configuredCategories, ...expenses.map((x) => x.category || "অন্যান্য খরচ")]);
 
   // Group by category for quick summary
   const catTotals: Record<string, number> = {};
@@ -85,7 +85,7 @@ export default async function RentedMillExpensesPage({
     catTotals[cat] = 0;
   }
   for (const x of expenses) {
-    const c = x.category || "অন্যান্য খরচ";
+    const c = cleanCategory(x.category || "অন্যান্য খরচ");
     catTotals[c] = (catTotals[c] || 0) + x.amount;
   }
 
@@ -100,7 +100,7 @@ export default async function RentedMillExpensesPage({
             মিল ভাড়া ও যাবতীয় খরচ
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500">
-            মাসিক মিল ভাড়া (২,৮০,০০০ টাকা), বিদ্যুৎ বিল, লেবার খরচ, বেতন ও যাবতীয় খরচ খতিয়ান
+            মাসিক মিল ভাড়া (২,৮০,০০০ টাকা), বিদ্যুৎ বিল, লেবার খরচ, বেতন ও যাবতীয় খরচ খতিয়ান
           </p>
         </div>
 
@@ -298,7 +298,7 @@ export default async function RentedMillExpensesPage({
                     <td className="py-2.5 px-3">
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          x.category === "মাসিক মিল ভাড়া"
+                          x.category === "মাসিক মিল ভাড়া"
                             ? "bg-purple-100 text-purple-900"
                             : x.category === "বিদ্যুৎ বিল"
                             ? "bg-yellow-100 text-yellow-900"
