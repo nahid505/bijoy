@@ -151,7 +151,7 @@ export function MillExpenseModal({
 
           <p className="text-[11px] text-slate-500">
             একসাথে অনেকগুলো খরচ তোলার জন্য: খাত ও টাকা লিখে তালিকায় যোগ করুন, শেষে একবারে সংরক্ষণ করুন।{" "}
-            <a href="/rented-mill/expenses" className="font-semibold text-rose-700 underline">খরচের তালিকা ও একক এন্ট্রি →</a>
+            <a href="/rented-mill/expenses" className="font-semibold text-rose-700 underline">খরচের তালিকা দেখুন →</a>
           </p>
 
           <div>

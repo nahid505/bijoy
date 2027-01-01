@@ -16,7 +16,6 @@ import {
   PrintButton,
   RentedMillTabs,
 } from "../rented-mill-ui";
-import { ExpensesClient } from "./expenses-client";
 import { ExpenseRowActions } from "../rented-mill-edit-modals";
 
 export const metadata: Metadata = {
@@ -113,11 +112,6 @@ export default async function RentedMillExpensesPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ExpensesClient
-            role={role}
-            monthlyRent={settings.monthlyRent}
-            expenseCategories={configuredCategories}
-          />
           <PrintButton label="খরচ খতিয়ান প্রিন্ট" />
         </div>
       </div>
@@ -302,7 +296,7 @@ export default async function RentedMillExpensesPage({
             {q || filterCat || hasDate ? (
               <>এই ফিল্টারে কোনো খরচ নেই। <Link href="/rented-mill/expenses" className="font-semibold text-brand-600 underline">রিসেট করুন</Link></>
             ) : (
-              <>কোনো খরচের এন্ট্রি পাওয়া যায়নি। উপরে <b>&ldquo;নতুন খরচ / মিল ভাড়া এন্ট্রি&rdquo;</b> বাটনে ক্লিক করে খরচ যোগ করুন।</>
+              <>কোনো খরচের এন্ট্রি পাওয়া যায়নি। নতুন খরচ যোগ করতে <Link href="/rented-mill" className="font-semibold text-brand-600 underline">ড্যাশবোর্ডের কুইক মিল খরচ</Link> ব্যবহার করুন।</>
             )}
           </div>
         ) : (
