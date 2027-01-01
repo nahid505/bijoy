@@ -511,7 +511,7 @@ export function QuickActionsClient({
                 </span>
               )}
             </div>
-            <h3 className="mt-3 text-lg font-black tracking-tight">মিল ভাড়া ও খরচ এন্ট্রি</h3>
+            <h3 className="mt-3 text-lg font-black tracking-tight">কুইক মিল খরচ (ব্যাচ)</h3>
             <p className="text-xs text-rose-100 line-clamp-1">
               মাসিক মিল ভাড়া, বিদ্যুৎ বিল, লেবার খরচ ও অন্যান্য মিল খরচ
             </p>

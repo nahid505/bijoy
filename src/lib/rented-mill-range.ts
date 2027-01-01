@@ -76,3 +76,17 @@ export function monthRange(ref: string = todayDhaka(), monthsBack = 0): { from: 
   const last = new Date(Date.UTC(y, m - monthsBack, 0));
   return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
 }
+
+/** Optional ?from=&to= of a list filter: either end may be left open, a reversed pair is swapped. */
+export function parseOpenRange(sp: { from?: string; to?: string }): { from: string; to: string } {
+  let from = isDay(sp.from) ? sp.from : "";
+  let to = isDay(sp.to) ? sp.to : "";
+  if (from && to && from > to) [from, to] = [to, from];
+  return { from, to };
+}
+
+/** Whole Bangladesh days as instants: from 00:00 of `from` up to (not including) 00:00 after `to`. */
+export function dhakaRangeFilter(r: { from: string; to: string }): { gte?: Date; lt?: Date } {
+  const midnight = (day: string) => new Date(`${day}T00:00:00+06:00`);
+  return { ...(r.from ? { gte: midnight(r.from) } : {}), ...(r.to ? { lt: midnight(addDays(r.to, 1)) } : {}) };
+}

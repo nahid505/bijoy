@@ -3,21 +3,15 @@
 import { Fragment, useState } from "react";
 import { MoneyInput } from "@/components/money-input";
 import { formatMoney, toBn, toDateInput } from "@/lib/format";
+import { cleanCategory, DEFAULT_EXPENSE_CATEGORIES, uniqueCategories } from "@/lib/rented-mill-types";
 import { createRentedMillExpenseAction, createRentedMillExpensesBatchAction } from "@/server/actions/rented-mill";
 
-type Kind = "RENT" | "ELECTRIC" | "LABOR" | "OTHER";
+/** Icons for the usual heads; the heads themselves always come from the mill's own list. */
+const ICONS: Record<string, string> = { "মাসিক মিল ভাড়া": "🏭", "বিদ্যুৎ বিল": "💡", "লেবার খরচ": "👷", "কর্মচারীর বেতন": "💼", "যন্ত্রাংশ ক্রয়": "🔧" };
+const OTHER = "অন্যান্য খরচ";
 
-const KINDS: { v: Kind; icon: string; label: string; hint: string }[] = [
-  { v: "RENT", icon: "🏭", label: "মাসিক মিল ভাড়া", hint: "Mill Rent" },
-  { v: "ELECTRIC", icon: "💡", label: "বিদ্যুৎ বিল", hint: "Electricity Bill" },
-  { v: "LABOR", icon: "👷", label: "লেবার খরচ", hint: "মজুরি, দৈনিক লেবার খরচ" },
-  { v: "OTHER", icon: "🧰", label: "অন্যান্য মিল খরচ", hint: "জ্বালানি, বস্তা, মেরামত, রক্ষণাবেক্ষণ…" },
-];
-
-const FIXED = new Set(["মাসিক মিল ভাড়া", "বিদ্যুৎ বিল", "লেবার খরচ"]);
 interface QueueItem {
   key: number;
-  kind: Kind;
   category: string;
   date: string;
   amount: string;
@@ -45,9 +39,8 @@ export function MillExpenseModal({
   /** some queued entries were saved and some were not: the modal stays open for the rest */
   onPartial?: (message: string) => void;
 }) {
-  const [kind, setKind] = useState<Kind>("OTHER");
-  const otherCats = categories.filter((c) => !FIXED.has(c));
-  const [category, setCategory] = useState(otherCats[0] || "অন্যান্য খরচ");
+  const heads = uniqueCategories(categories.length ? categories : DEFAULT_EXPENSE_CATEGORIES);
+  const [category, setCategory] = useState(() => heads.find((c) => c === cleanCategory(OTHER)) ?? heads[0]);
   const [date, setDate] = useState(() => toDateInput());
   const [amount, setAmount] = useState("");
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -59,7 +52,6 @@ export function MillExpenseModal({
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const catOf = (k: Kind, c: string) => (k === "RENT" ? "মাসিক মিল ভাড়া" : k === "ELECTRIC" ? "বিদ্যুৎ বিল" : k === "LABOR" ? "লেবার খরচ" : c);
   const descOf = (m: string, r: string, n: string) => [m !== "নগদ" ? `মাধ্যম: ${m}` : "", r ? `ভাউচার/রেফ: ${r}` : "", n].filter(Boolean).join(" | ");
   const queued = queue.length > 0;
   const picked = queue.filter((q) => q.checked);
@@ -69,7 +61,7 @@ export function MillExpenseModal({
   function addToQueue() {
     setErr(null);
     if (!(Number(amount) > 0)) return setErr("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
-    setQueue((q) => [...q, { key: nextKey, kind, category, date, amount, method, reference, paidTo, notes, checked: true }]);
+    setQueue((q) => [...q, { key: nextKey, category, date, amount, method, reference, paidTo, notes, checked: true }]);
     setNextKey((k) => k + 1);
     setAmount("");
     setReference("");
@@ -82,10 +74,9 @@ export function MillExpenseModal({
     setErr(null);
     setQueue((q) => {
       const rest = q.filter((x) => x.key !== item.key);
-      return Number(amount) > 0 ? [...rest, { key: nextKey, kind, category, date, amount, method, reference, paidTo, notes, checked: true }] : rest;
+      return Number(amount) > 0 ? [...rest, { key: nextKey, category, date, amount, method, reference, paidTo, notes, checked: true }] : rest;
     });
     if (Number(amount) > 0) setNextKey((k) => k + 1);
-    setKind(item.kind);
     setCategory(item.category);
     setDate(item.date);
     setAmount(item.amount);
@@ -102,7 +93,7 @@ export function MillExpenseModal({
     if (picked.length === 0) return setErr("সংরক্ষণের জন্য অন্তত একটি এন্ট্রি চেক করুন।");
     setBusy(true);
     try {
-      const r = await createRentedMillExpensesBatchAction(picked.map((q) => ({ category: catOf(q.kind, q.category), date: q.date, amount: q.amount, paidTo: q.paidTo, description: descOf(q.method, q.reference, q.notes) })));
+      const r = await createRentedMillExpensesBatchAction(picked.map((q) => ({ category: q.category, date: q.date, amount: q.amount, paidTo: q.paidTo, description: descOf(q.method, q.reference, q.notes) })));
       if (r.results.length !== picked.length) return setErr(r.message);
       const failed = new Map<number, string>();
       picked.forEach((q, i) => {
@@ -129,10 +120,9 @@ export function MillExpenseModal({
     try {
       const amt = Number(amount) || 0;
       if (amt <= 0) throw new Error("টাকার পরিমাণ ০ এর চেয়ে বেশি হতে হবে।");
-      const cat = catOf(kind, category);
       const desc = descOf(method, reference, notes);
       const fd = new FormData();
-      fd.set("category", cat);
+      fd.set("category", category);
       fd.set("date", date);
       fd.set("amount", String(amt));
       fd.set("paidTo", paidTo);
@@ -152,46 +142,40 @@ export function MillExpenseModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
       <form onSubmit={submit} className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[90vh]">
         <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
-          <h3 className="flex items-center gap-2 text-base font-bold text-rose-900">💸 মিল ভাড়া ও খরচ এন্ট্রি</h3>
+          <h3 className="flex items-center gap-2 text-base font-bold text-rose-900">⚡ কুইক মিল খরচ (ব্যাচ এন্ট্রি)</h3>
           <button type="button" onClick={onClose} className="shrink-0 text-lg font-bold text-ink-400 hover:text-ink-700">✕</button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-3.5 text-xs sm:px-6 sm:py-4 sm:text-sm">
           {err && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-700">⚠️ {err}</div>}
 
+          <p className="text-[11px] text-slate-500">
+            একসাথে অনেকগুলো খরচ তোলার জন্য: খাত ও টাকা লিখে তালিকায় যোগ করুন, শেষে একবারে সংরক্ষণ করুন।{" "}
+            <a href="/rented-mill/expenses" className="font-semibold text-rose-700 underline">খরচের তালিকা ও একক এন্ট্রি →</a>
+          </p>
+
           <div>
-            <label className="mb-1 block font-semibold text-ink-700">খরচের ধরন / খাত *</label>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {KINDS.map((k) => (
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="font-semibold text-ink-700">খরচের খাত *</label>
+              <button type="button" onClick={onManageCategories} className="shrink-0 text-[11px] font-semibold text-rose-600 hover:underline">➕ নতুন খতিয়ান</button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {heads.map((c) => (
                 <button
-                  key={k.v}
+                  key={c}
                   type="button"
+                  aria-pressed={category === c}
                   onClick={() => {
-                    setKind(k.v);
+                    setCategory(c);
                     setErr(null);
                   }}
-                  className={`rounded-lg border px-2.5 py-2 text-left text-xs font-bold transition ${kind === k.v ? "border-rose-600 bg-rose-50 text-rose-900" : "border-slate-200 bg-white text-ink-700 hover:bg-slate-50"}`}
+                  className={`rounded-lg border px-2.5 py-2 text-left text-xs font-bold transition ${category === c ? "border-rose-600 bg-rose-50 text-rose-900" : "border-slate-200 bg-white text-ink-700 hover:bg-slate-50"}`}
                 >
-                  {k.icon} {k.label}
-                  <span className="block text-[10px] font-medium text-slate-500">{k.hint}</span>
+                  {ICONS[c] ?? "🧰"} {c}
                 </button>
               ))}
             </div>
           </div>
-
-          {kind === "OTHER" && (
-            <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="font-semibold text-ink-700">খরচের খাত *</label>
-                <button type="button" onClick={onManageCategories} className="shrink-0 text-[11px] font-semibold text-rose-600 hover:underline">➕ নতুন খতিয়ান</button>
-              </div>
-              <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${ctrl} font-semibold`}>
-                {(otherCats.length ? otherCats : ["অন্যান্য খরচ"]).map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="min-w-0">
@@ -214,7 +198,7 @@ export function MillExpenseModal({
 
           <div>
             <label className="mb-1 block font-semibold text-ink-700">কার কাছে প্রদান (Paid To)</label>
-            <input value={paidTo} onChange={(e) => setPaidTo(e.target.value)} className={ctrl} placeholder={kind === "RENT" ? "যেমন: মিল মালিক" : kind === "ELECTRIC" ? "যেমন: বিদ্যুৎ অফিস" : kind === "LABOR" ? "যেমন: লেবার সর্দার বা শ্রমিকের নাম" : "যেমন: দোকান, ড্রাইভার"} />
+            <input value={paidTo} onChange={(e) => setPaidTo(e.target.value)} className={ctrl} placeholder="যেমন: মিল মালিক, বিদ্যুৎ অফিস, লেবার সর্দার, দোকান" />
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -254,7 +238,7 @@ export function MillExpenseModal({
                       <Fragment key={q.key}>
                         <tr className={q.checked ? "" : "opacity-50"}>
                           <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={q.checked} onChange={(e) => setQueue((qs) => qs.map((x) => (x.key === q.key ? { ...x, checked: e.target.checked } : x)))} className="h-4 w-4" aria-label="সংরক্ষণের জন্য বাছাই" /></td>
-                          <td className="px-2 py-1.5 font-semibold">{catOf(q.kind, q.category)}</td>
+                          <td className="px-2 py-1.5 font-semibold">{q.category}</td>
                           <td className="px-2 py-1.5 whitespace-nowrap">{q.date}</td>
                           <td className="px-2 py-1.5">{q.paidTo || "—"}</td>
                           <td className="px-2 py-1.5">{q.method}</td>
@@ -282,7 +266,7 @@ export function MillExpenseModal({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule bg-gray-50 px-4 py-3 sm:px-6">
-          <button type="button" onClick={onClose} className="btn-outline text-xs" disabled={busy}>বাতিল</button>
+          <button type="button" onClick={onClose} className="btn-secondary text-xs" disabled={busy}>বাতিল</button>
           {queued ? (
             <button type="button" onClick={saveSelected} disabled={busy || picked.length === 0} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50">
               {busy ? "সংরক্ষণ হচ্ছে..." : `নির্বাচিতগুলো সংরক্ষণ করুন (${toBn(picked.length)}টি)`}

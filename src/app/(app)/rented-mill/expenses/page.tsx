@@ -11,6 +11,7 @@ import {
   uniqueCategories,
 } from "@/lib/rented-mill";
 import { formatBnCurrency, getBengaliDateLabel, toBn } from "@/lib/format";
+import { addDays, dhakaRangeFilter, monthRange, parseOpenRange, todayDhaka } from "@/lib/rented-mill-range";
 import {
   PrintButton,
   RentedMillTabs,
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
 export default async function RentedMillExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; from?: string; to?: string }>;
 }) {
   const ctx = await requireContext();
   const settings = await getRentedMillSettings();
@@ -35,56 +36,63 @@ export default async function RentedMillExpensesPage({
   const q = sp.q?.trim() || "";
   const filterCat = cleanCategory(sp.category || "");
 
-  const [expenses, pendingExpenses] = await Promise.all([
-    prisma.rentedMillExpense.findMany({
-      where: {
-        AND: [
-          { status: { in: ["APPROVED", "PENDING"] } },
-          filterCat ? { category: filterCat } : {},
-          q
-            ? {
-                OR: [
-                  { expenseNo: { contains: q } },
-                  { description: { contains: q } },
-                  { paidTo: { contains: q } },
-                ],
-              }
-            : {},
-        ],
-      },
-      orderBy: { date: "desc" },
-    }),
-    prisma.rentedMillExpense.findMany({
-      where: {
-        AND: [
-          { status: "PENDING" },
-          filterCat ? { category: filterCat } : {},
-          q
-            ? {
-                OR: [
-                  { expenseNo: { contains: q } },
-                  { description: { contains: q } },
-                  { paidTo: { contains: q } },
-                ],
-              }
-            : {},
-        ],
-      },
-      orderBy: { date: "desc" },
-    }),
-  ]);
+  const range = parseOpenRange(sp);
+  const hasDate = Boolean(range.from || range.to);
+
+  // date and search only: the category cards total these, the lists below narrow to the chosen category
+  const matched = await prisma.rentedMillExpense.findMany({
+    where: {
+      AND: [
+        { status: { in: ["APPROVED", "PENDING"] } },
+        hasDate ? { date: dhakaRangeFilter(range) } : {},
+        q
+          ? {
+              OR: [
+                { expenseNo: { contains: q } },
+                { description: { contains: q } },
+                { paidTo: { contains: q } },
+              ],
+            }
+          : {},
+      ],
+    },
+    orderBy: { date: "desc" },
+  });
+  const expenses = filterCat ? matched.filter((x) => cleanCategory(x.category) === filterCat) : matched;
+  const pendingExpenses = expenses.filter((x) => x.status === "PENDING");
+
+  /** This page's URL keeping the current filters, with the given ones changed (an empty value drops one). */
+  const href = (change: { category?: string; from?: string; to?: string }) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries({ q, category: filterCat, ...range, ...change })) if (v) p.set(k, v);
+    const query = p.toString();
+    return query ? `/rented-mill/expenses?${query}` : "/rented-mill/expenses";
+  };
+
+  const today = todayDhaka();
+  const quickRanges = [
+    { label: "আজ", from: today, to: today },
+    { label: "এই মাস", ...monthRange(today) },
+    { label: "গত ৩০ দিন", from: addDays(today, -29), to: today },
+  ];
+  const dayLabel = (d: string) => getBengaliDateLabel(new Date(`${d}T12:00:00+06:00`));
+  const rangeLabel = !hasDate
+    ? ""
+    : range.from === range.to
+    ? dayLabel(range.from)
+    : `${range.from ? dayLabel(range.from) : "শুরু"} – ${range.to ? dayLabel(range.to) : "আজ পর্যন্ত"}`;
 
   const totalExpenseAmount = expenses.reduce((s, x) => s + x.amount, 0);
 
   const configuredCategories = parseExpenseCategories(settings.expenseCategories);
-  const displayCategories = uniqueCategories([...configuredCategories, ...expenses.map((x) => x.category || "অন্যান্য খরচ")]);
+  const displayCategories = uniqueCategories([...configuredCategories, ...matched.map((x) => x.category || "অন্যান্য খরচ")]);
 
   // Group by category for quick summary
   const catTotals: Record<string, number> = {};
   for (const cat of displayCategories) {
     catTotals[cat] = 0;
   }
-  for (const x of expenses) {
+  for (const x of matched) {
     const c = cleanCategory(x.category || "অন্যান্য খরচ");
     catTotals[c] = (catTotals[c] || 0) + x.amount;
   }
@@ -132,7 +140,7 @@ export default async function RentedMillExpensesPage({
               {formatBnCurrency(catTotals[cat] || 0)}
             </p>
             <Link
-              href={filterCat === cat ? "/rented-mill/expenses" : `/rented-mill/expenses?category=${encodeURIComponent(cat)}`}
+              href={href({ category: filterCat === cat ? "" : cat })}
               className="mt-1 block text-[10px] text-brand-600 hover:underline font-medium"
             >
               {filterCat === cat ? "ফিল্টার সরান ✕" : "ফিল্টার করুন →"}
@@ -143,24 +151,49 @@ export default async function RentedMillExpensesPage({
 
       {/* Filter / Search Bar */}
       <div className="flex flex-wrap items-center gap-3 no-print">
-        <form method="GET" className="flex flex-1 items-center gap-2 max-w-md">
+        {/* keyed so the inputs follow the URL after a quick button or reset */}
+        <form key={`${q}|${range.from}|${range.to}`} method="GET" className="flex flex-1 flex-wrap items-end gap-2">
+          {filterCat && <input type="hidden" name="category" value={filterCat} />}
           <input
             type="search"
             name="q"
             defaultValue={q}
             placeholder="খরচ নং, বিবরণ বা প্রাপক খুঁজুন..."
-            className="w-full rounded-lg border border-rule bg-white px-3 py-1.5 text-xs text-ink-900 focus:border-brand-500"
+            className="w-full max-w-xs rounded-lg border border-rule bg-white px-3 py-1.5 text-xs text-ink-900 focus:border-brand-500"
           />
-          <button type="submit" className="btn-outline text-xs">
+          <label className="text-[11px] font-semibold text-slate-600">
+            শুরুর তারিখ
+            <input type="date" name="from" defaultValue={range.from} className="mt-0.5 block rounded-lg border border-rule bg-white px-2 py-1.5 text-xs text-ink-900" />
+          </label>
+          <label className="text-[11px] font-semibold text-slate-600">
+            শেষের তারিখ
+            <input type="date" name="to" defaultValue={range.to} className="mt-0.5 block rounded-lg border border-rule bg-white px-2 py-1.5 text-xs text-ink-900" />
+          </label>
+          <button type="submit" className="btn-primary text-xs">
             সার্চ
           </button>
+          <Link href="/rented-mill/expenses" className="btn-secondary text-xs">
+            রিসেট
+          </Link>
         </form>
 
+        <div className="flex flex-wrap items-center gap-2">
+          {quickRanges.map((r) => {
+            const active = r.from === range.from && r.to === range.to;
+            return (
+              <Link
+                key={r.label}
+                href={href({ from: r.from, to: r.to })}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${active ? "border-brand-500 bg-brand-50 text-brand-700" : "border-rule bg-white text-slate-700 hover:bg-slate-50"}`}
+              >
+                {r.label}
+              </Link>
+            );
+          })}
+        </div>
+
         {filterCat && (
-          <Link
-            href="/rented-mill/expenses"
-            className="text-xs text-brand-600 font-semibold hover:underline"
-          >
+          <Link href={href({ category: "" })} className="text-xs text-brand-600 font-semibold hover:underline">
             সকল ক্যাটাগরি দেখুন ✕
           </Link>
         )}
@@ -256,12 +289,21 @@ export default async function RentedMillExpensesPage({
           <h2 className="text-sm font-bold text-ink-900">
             খরচের তালিকা ({toBn(expenses.length)} টি) · সর্বমোট ব্যয়:{" "}
             <span className="text-red-700 font-extrabold">{formatBnCurrency(totalExpenseAmount)}</span>
+            {(rangeLabel || filterCat) && (
+              <span className="mt-0.5 block text-[11px] font-semibold text-slate-500">
+                {[rangeLabel && `সময়কাল: ${rangeLabel}`, filterCat && `খাত: ${filterCat}`].filter(Boolean).join(" · ")}
+              </span>
+            )}
           </h2>
         </div>
 
         {expenses.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
-            কোনো খরচের এন্ট্রি পাওয়া যায়নি। উপরে <b>&ldquo;নতুন খরচ / মিল ভাড়া এন্ট্রি&rdquo;</b> বাটনে ক্লিক করে খরচ যোগ করুন।
+            {q || filterCat || hasDate ? (
+              <>এই ফিল্টারে কোনো খরচ নেই। <Link href="/rented-mill/expenses" className="font-semibold text-brand-600 underline">রিসেট করুন</Link></>
+            ) : (
+              <>কোনো খরচের এন্ট্রি পাওয়া যায়নি। উপরে <b>&ldquo;নতুন খরচ / মিল ভাড়া এন্ট্রি&rdquo;</b> বাটনে ক্লিক করে খরচ যোগ করুন।</>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">

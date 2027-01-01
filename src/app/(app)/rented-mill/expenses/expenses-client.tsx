@@ -12,6 +12,8 @@ import {
 import { formatBnCurrency, toDateInput } from "@/lib/format";
 import { ExpenseCategoryModal } from "../expense-category-modal";
 
+const RENT_NOTE = "চলতি মাসের মিল ভাড়া পরিশোধ";
+
 export function ExpensesClient({
   role,
   monthlyRent,
@@ -57,7 +59,11 @@ export function ExpensesClient({
     setCategory(cat);
     if (cat === "মাসিক মিল ভাড়া") {
       setAmount(monthlyRent);
-      if (!description) setDescription("চলতি মাসের মিল ভাড়া পরিশোধ");
+      if (!description) setDescription(RENT_NOTE);
+    } else {
+      // the rent figure and note were filled in for the rent head only
+      if (amount === monthlyRent) setAmount("");
+      if (description === RENT_NOTE) setDescription("");
     }
   }
 
@@ -122,8 +128,9 @@ export function ExpensesClient({
           onClick={() => {
             setErrorMsg(null);
             setCategory(categoryList[0] || "মাসিক মিল ভাড়া");
-            setAmount(monthlyRent);
-            setDescription("চলতি মাসের মিল ভাড়া পরিশোধ");
+            const rent = (categoryList[0] || "মাসিক মিল ভাড়া") === "মাসিক মিল ভাড়া";
+            setAmount(rent ? monthlyRent : "");
+            setDescription(rent ? RENT_NOTE : "");
             setShowModal(true);
           }}
           className="btn-primary flex items-center gap-1.5 text-xs sm:text-sm"
@@ -142,7 +149,7 @@ export function ExpensesClient({
             {/* Header (Fixed) */}
             <div className="flex shrink-0 items-center justify-between border-b border-rule px-4 py-3 sm:px-6 sm:py-4">
               <h3 className="text-base sm:text-lg font-bold text-ink-900 flex items-center gap-2">
-                <span>💸</span> মিল ভাড়া ও খরচ এন্ট্রি
+                <span>💸</span> নতুন খরচ / মিল ভাড়া এন্ট্রি
               </h3>
               <button
                 type="button"
@@ -260,7 +267,7 @@ export function ExpensesClient({
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="btn-outline text-xs"
+                className="btn-secondary text-xs"
                 disabled={isSubmitting}
               >
                 বাতিল
