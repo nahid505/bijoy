@@ -16,6 +16,12 @@ export async function audit(params: {
 }) {
   try {
     const ipAddress = await getClientIp();
+    let details = params.details;
+    // the actor's name is kept with the entry, so it still reads after the user is renamed or removed
+    if (params.userId && (details === undefined || (typeof details === "object" && details !== null && !Array.isArray(details)))) {
+      const actor = await withBypassTenantCheck(() => prisma.user.findUnique({ where: { id: params.userId! }, select: { name: true } })).catch(() => null);
+      if (actor?.name) details = { ...(details as Prisma.InputJsonObject | undefined), actorName: actor.name };
+    }
     await withBypassTenantCheck(() =>
       prisma.auditLog.create({
         data: {
@@ -24,7 +30,7 @@ export async function audit(params: {
           action: params.action,
           entity: params.entity,
           entityId: params.entityId ?? null,
-          details: params.details,
+          details,
           ipAddress,
         },
       })

@@ -7,8 +7,8 @@ export interface NavLink {
   href: string;
   label: string;
   icon?: string;
-  /** a list means "any of these" */
-  permission: Permission | readonly Permission[];
+  /** a list means "any of these"; none = open to every member */
+  permission?: Permission | readonly Permission[];
   /** shown only while the business's types switch this module on (businessModules) */
   module?: BusinessModule;
   /** hidden while this module is on (its own menu has the same screen) */
@@ -214,6 +214,8 @@ export const NAV: NavEntry[] = [
     label: "রিপোর্ট",
     icon: I.chart,
     children: [
+      // everyone's own activity: no permission needed
+      { href: "/reports/my-daily-work", label: "আমার সারাদিনের কাজ" },
       { href: "/reports/daily-cash", label: "ডেইলী জমা-খরচ হিসাব", permission: "accounts:view" },
       { href: "/reports/daily-sales", label: "ডেইলি বিক্রয় রিপোর্ট", permission: "sales:view" },
       { href: "/reports/daily-purchase", label: "ডেইলি ক্রয় রিপোর্ট", permission: "purchases:view" },

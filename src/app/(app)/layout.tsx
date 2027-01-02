@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Auto-redirect if restricted to Rented Mill and trying to open other main business pages
   if (isRentedMillRestricted) {
-    if (!path.startsWith("/rented-mill") && !path.startsWith("/account") && !path.startsWith("/forbidden")) {
+    if (!path.startsWith("/rented-mill") && !path.startsWith("/account") && !path.startsWith("/forbidden") && !path.startsWith("/reports/my-daily-work")) {
       redirect("/rented-mill");
     }
     // Block accountant & partner from settings page
@@ -113,6 +113,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               },
             ]
           : []),
+        { key: "my-daily-work", label: navLabel("আমার সারাদিনের কাজ"), icon: accountNav?.icon ?? "", href: "/reports/my-daily-work" },
         ...(accountNav
           ? [
               {

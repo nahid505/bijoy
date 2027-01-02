@@ -34,7 +34,7 @@ describe("catalogue consistency", () => {
   it("every navigation item is guarded by a known permission", () => {
     for (const e of NAV) {
       for (const p of [e.permission ?? []].flat()) expect(isPermission(p)).toBe(true);
-      for (const c of e.children ?? []) for (const p of [c.permission].flat()) expect(isPermission(p)).toBe(true);
+      for (const c of e.children ?? []) for (const p of [c.permission ?? []].flat()) expect(isPermission(p)).toBe(true);
     }
     for (const t of MOBILE_TABS) for (const p of [t.permission].flat()) expect(isPermission(p)).toBe(true);
   });

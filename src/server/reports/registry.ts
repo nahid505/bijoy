@@ -29,6 +29,7 @@ const NO_PARTY_DATA = new Set([
   "stock", "stock-valuation", "product-expiry", "expiry-value", "depot-free", "daily-milling", "daily-stock",
   "payroll-monthly", "payroll-employee-history", "payroll-payable", "payroll-payments", "payroll-department", "payroll-components",
   "production-yield-summary",
+  "my-daily-work", // only the viewer's own entries
 ]);
 /** batch reports that name the supplier */
 const SUPPLIER_NAMES = new Set(["expired-stock", "expiring-stock", "expiry"]);

@@ -1,3 +1,4 @@
+import { MyDailyWorkCard } from "@/components/my-daily-work-card";
 import type { Metadata } from "next";
 import { businessModules, type BusinessModule } from "@/lib/business-types";
 import Link from "next/link";
@@ -32,6 +33,7 @@ export default async function ReportsIndex() {
   return (
     <>
       <PageHeader title="রিপোর্ট" description="সকল রিপোর্ট সরাসরি হিসাবের জার্নাল এন্ট্রি থেকে তৈরি — তারিখ, খোঁজ, প্রিন্ট/PDF ও এক্সেল এক্সপোর্টসহ" />
+      <MyDailyWorkCard />
       <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-4">
         {ctx.group && (
           <section className="panel border-primary/40 bg-gradient-to-br from-primary/5 to-transparent">

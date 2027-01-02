@@ -10,6 +10,7 @@ import {
   type SaveCompanyVehicleInput,
 } from "../services/logistics";
 import { assertPaymentAccountsAllowed } from "../party-scope";
+import { audit } from "../audit";
 
 export async function saveCompanyVehicleAction(
   id: string | null,
@@ -33,6 +34,7 @@ export async function saveCompanyVehicleAction(
         id ?? undefined,
       );
 
+      await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: id ? "UPDATE" : "CREATE", entity: "CompanyVehicle", entityId: vehicle.id, details: { voucherNo: vehicleNo } });
       revalidatePath("/logistics/drivers");
       revalidatePath("/vouchers/sales/new");
       revalidatePath("/vouchers/purchase/new");
@@ -48,6 +50,7 @@ export async function deleteCompanyVehicleAction(id: string): Promise<ActionStat
       if (!ctx) throw new UserError("লগইন প্রয়োজন");
 
       await deleteCompanyVehicle(ctx.business.id, id);
+      await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "DELETE", entity: "CompanyVehicle", entityId: id });
       revalidatePath("/logistics/drivers");
       return { success: true };
     }),
@@ -89,6 +92,7 @@ export async function payDriverFareAction(
         notes,
       });
 
+      await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "CREATE", entity: "Voucher", entityId: result.voucher.id, details: { type: "PAYMENT", voucherNo: result.voucher.voucherNo, amount, driverName } });
       revalidatePath("/logistics/drivers");
       revalidatePath("/vouchers");
       return { success: true, voucherId: result.voucher.id };

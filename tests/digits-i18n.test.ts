@@ -56,7 +56,7 @@ describe("locales (src/locales/bn.json, en.json)", () => {
   });
 
   it("রিপোর্ট menu: the daily reports in order; the milling report only with the rice mill module (not in its own menu)", () => {
-    const reports = NAV.find((e) => e.key === "reports")!.children!.map((c) => c.href);
+    const reports = NAV.find((e) => e.key === "reports")!.children!.map((c) => c.href).filter((h) => h !== "/reports/my-daily-work");
     expect(reports.slice(0, 6)).toEqual(["/reports/daily-cash", "/reports/daily-sales", "/reports/daily-purchase", "/reports/daily-milling", "/reports/daily-stock", "/reports/daily-summary"]);
     const milling = NAV.find((e) => e.key === "reports")!.children!.find((c) => c.href === "/reports/daily-milling")!;
     expect(milling.module).toBe("RICE_MILL");

@@ -18,6 +18,18 @@ import { assertUnlocked } from "../entry-lock";
 
 type RentedMillEntryType = "PAYMENT" | "EXPENSE" | "PADDY_RECEIPT" | "DRYER_MILLING" | "MILLING_BILL" | "BYPRODUCT_SALE" | "FUND_TRANSACTION";
 
+/** One line in the audit log for every rented-mill change — "আমার সারাদিনের কাজ" reads these. */
+async function logMill(
+  ctx: Awaited<ReturnType<typeof requireContext>>,
+  action: "CREATE" | "UPDATE" | "DELETE",
+  type: string,
+  row: { id: string; billNo?: string; invoiceNo?: string; expenseNo?: string; receiptNo?: string; entryNo?: string; transactionNo?: string; settlementNo?: string; name?: string; bankName?: string; amount?: number; totalAmount?: number },
+  extra: Record<string, string> = {},
+) {
+  const voucherNo = row.billNo ?? row.invoiceNo ?? row.expenseNo ?? row.receiptNo ?? row.entryNo ?? row.transactionNo ?? row.settlementNo ?? row.name ?? row.bankName ?? null;
+  await audit({ businessId: ctx.business.id, userId: ctx.user.id, action, entity: `RentedMill:${type}`, entityId: row.id, details: { voucherNo, amount: row.amount ?? row.totalAmount ?? null, ...extra } });
+}
+
 // Helper to check write access
 async function checkWriteAccess() {
   const ctx = await requireContext();
@@ -483,7 +495,7 @@ export async function createAndAssignPartnerAction(formData: FormData) {
 // ───────────────────────────── 2. পার্টি (কাস্টমার) ─────────────────────────────
 
 export async function createRentedMillPartyAction(formData: FormData) {
-  await checkWriteAccess();
+  const { ctx } = await checkWriteAccess();
 
   const name = String(formData.get("name") || "").trim();
   const phone = String(formData.get("phone") || "").trim() || null;
@@ -504,6 +516,7 @@ export async function createRentedMillPartyAction(formData: FormData) {
     data: { name, phone, address, isSelfParty, openingBalance, openingBags, openingPaddyKg },
   });
 
+  await logMill(ctx, "CREATE", "PARTY", party);
   revalidatePath("/rented-mill", "layout");
   return { ok: true as const, partyId: party.id, message: "পার্টি সফলভাবে যোগ করা হয়েছে।" };
 }
@@ -548,7 +561,7 @@ export async function createMillingBillAction(formData: FormData) {
     const dueAmount = Math.max(0, totalAmount - paidAmount);
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-    const { code: billNo } = await createWithUniqueCode(
+    const { code: billNo, record: logged } = await createWithUniqueCode(
       async () =>
         (await prisma.rentedMillBill.findMany({ select: { billNo: true } })).map((r) => r.billNo),
       "RMB-",
@@ -572,6 +585,7 @@ export async function createMillingBillAction(formData: FormData) {
         })
     );
 
+    await logMill(ctx, "CREATE", "MILLING_BILL", logged);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -603,7 +617,7 @@ export async function updateMillingBillAction(billId: string, formData: FormData
       };
     }
 
-    await checkEditOrDeleteAccess(bill.status);
+    const { ctx } = await checkEditOrDeleteAccess(bill.status);
 
     const partyId = String(formData.get("partyId") || "").trim() || bill.partyId;
     const date = parseSafeDate(formData.get("date"), bill.date);
@@ -620,7 +634,7 @@ export async function updateMillingBillAction(billId: string, formData: FormData
     const totalAmount = Math.round(paddyQuantity * millingRate);
     const dueAmount = Math.max(0, totalAmount - paidAmount);
 
-    await prisma.rentedMillBill.update({
+    const saved = await prisma.rentedMillBill.update({
       where: { id: billId },
       data: {
         partyId,
@@ -635,6 +649,7 @@ export async function updateMillingBillAction(billId: string, formData: FormData
       },
     });
 
+    await logMill(ctx, "UPDATE", "MILLING_BILL", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: `বিল (${bill.billNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
   } catch (err) {
@@ -654,12 +669,13 @@ export async function deleteMillingBillAction(billId: string) {
     throw new Error("এই বিলটি লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। মুছে ফেলার পূর্বে নিষ্পত্তি রেকর্ড বাতিল করুন।");
   }
 
-  await checkEditOrDeleteAccess(bill.status);
+  const { ctx } = await checkEditOrDeleteAccess(bill.status);
 
   await prisma.rentedMillBill.delete({
     where: { id: billId },
   });
 
+  await logMill(ctx, "DELETE", "MILLING_BILL", bill);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `বিল (${bill.billNo}) সফলভাবে মুছে ফেলা হয়েছে।` };
 }
@@ -690,7 +706,7 @@ export async function createByproductSaleAction(formData: FormData) {
     const dueAmount = Math.max(0, totalAmount - paidAmount);
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-    const { code: invoiceNo } = await createWithUniqueCode(
+    const { code: invoiceNo, record: logged } = await createWithUniqueCode(
       async () =>
         (await prisma.rentedMillByproductSale.findMany({ select: { invoiceNo: true } })).map((r) => r.invoiceNo),
       "RBS-",
@@ -716,6 +732,7 @@ export async function createByproductSaleAction(formData: FormData) {
         })
     );
 
+    await logMill(ctx, "CREATE", "BYPRODUCT_SALE", logged);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -747,7 +764,7 @@ export async function updateByproductSaleAction(saleId: string, formData: FormDa
       };
     }
 
-    await checkEditOrDeleteAccess(sale.status);
+    const { ctx } = await checkEditOrDeleteAccess(sale.status);
 
     const customerName = String(formData.get("customerName") || "").trim() || sale.customerName;
     const customerPhone = String(formData.get("customerPhone") || "").trim() || null;
@@ -766,7 +783,7 @@ export async function updateByproductSaleAction(saleId: string, formData: FormDa
     const totalAmount = Math.round(quantity * rate);
     const dueAmount = Math.max(0, totalAmount - paidAmount);
 
-    await prisma.rentedMillByproductSale.update({
+    const saved = await prisma.rentedMillByproductSale.update({
       where: { id: saleId },
       data: {
         customerName,
@@ -783,6 +800,7 @@ export async function updateByproductSaleAction(saleId: string, formData: FormDa
       },
     });
 
+    await logMill(ctx, "UPDATE", "BYPRODUCT_SALE", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: `ভুষি/কুঁড়া বিক্রয় (${sale.invoiceNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
   } catch (err) {
@@ -802,12 +820,13 @@ export async function deleteByproductSaleAction(saleId: string) {
     throw new Error("এই বিক্রয় রেকর্ডটি লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। মুছে ফেলার পূর্বে নিষ্পত্তি রেকর্ড বাতিল করুন।");
   }
 
-  await checkEditOrDeleteAccess(sale.status);
+  const { ctx } = await checkEditOrDeleteAccess(sale.status);
 
   await prisma.rentedMillByproductSale.delete({
     where: { id: saleId },
   });
 
+  await logMill(ctx, "DELETE", "BYPRODUCT_SALE", sale);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `ভুষি/কুঁড়া বিক্রয় (${sale.invoiceNo}) সফলভাবে মুছে ফেলা হয়েছে।` };
 }
@@ -834,7 +853,7 @@ export async function createRentedMillExpenseAction(formData: FormData) {
 
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-    const { code: expenseNo } = await createWithUniqueCode(
+    const { code: expenseNo, record: logged } = await createWithUniqueCode(
       async () =>
         (await prisma.rentedMillExpense.findMany({ select: { expenseNo: true } })).map(
           (r) => r.expenseNo
@@ -856,6 +875,7 @@ export async function createRentedMillExpenseAction(formData: FormData) {
         })
     );
 
+    await logMill(ctx, "CREATE", "EXPENSE", logged);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -908,7 +928,7 @@ export async function updateRentedMillExpenseAction(expenseId: string, formData:
       };
     }
 
-    await checkEditOrDeleteAccess(expense.status);
+    const { ctx } = await checkEditOrDeleteAccess(expense.status);
 
     const category = cleanCategory(
       String(formData.get("category") || formData.get("expenseCategory") || "").trim() || expense.category
@@ -924,7 +944,7 @@ export async function updateRentedMillExpenseAction(expenseId: string, formData:
       return { ok: false as const, message: "খরচের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
     }
 
-    await prisma.rentedMillExpense.update({
+    const saved = await prisma.rentedMillExpense.update({
       where: { id: expenseId },
       data: {
         category,
@@ -935,6 +955,7 @@ export async function updateRentedMillExpenseAction(expenseId: string, formData:
       },
     });
 
+    await logMill(ctx, "UPDATE", "EXPENSE", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: `খরচ এন্ট্রি (${expense.expenseNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
   } catch (err) {
@@ -954,12 +975,13 @@ export async function deleteRentedMillExpenseAction(expenseId: string) {
     throw new Error("এই খরচ এন্ট্রিটি লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। মুছে ফেলার পূর্বে নিষ্পত্তি রেকর্ড বাতিল করুন।");
   }
 
-  await checkEditOrDeleteAccess(expense.status);
+  const { ctx } = await checkEditOrDeleteAccess(expense.status);
 
   await prisma.rentedMillExpense.delete({
     where: { id: expenseId },
   });
 
+  await logMill(ctx, "DELETE", "EXPENSE", expense);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `খরচ এন্ট্রি (${expense.expenseNo}) সফলভাবে মুছে ফেলা হয়েছে।` };
 }
@@ -982,7 +1004,7 @@ export async function createPartyPaymentAction(formData: FormData) {
 
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-    const { code: receiptNo } = await createWithUniqueCode(
+    const { code: receiptNo, record: logged } = await createWithUniqueCode(
       async () =>
         (await prisma.rentedMillPayment.findMany({ select: { receiptNo: true } })).map(
           (r) => r.receiptNo
@@ -1004,6 +1026,7 @@ export async function createPartyPaymentAction(formData: FormData) {
         })
     );
 
+    await logMill(ctx, "CREATE", "PAYMENT", logged);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -1029,7 +1052,7 @@ export async function updatePartyPaymentAction(paymentId: string, formData: Form
     });
     if (!payment) return { ok: false as const, message: "পেমেন্ট রেকর্ডটি পাওয়া যায়নি।" };
 
-    await checkEditOrDeleteAccess(payment.status);
+    const { ctx } = await checkEditOrDeleteAccess(payment.status);
 
     const partyId = String(formData.get("partyId") || "").trim() || payment.partyId;
     const date = parseSafeDate(formData.get("date"), payment.date);
@@ -1039,7 +1062,7 @@ export async function updatePartyPaymentAction(paymentId: string, formData: Form
 
     if (amount <= 0) return { ok: false as const, message: "আদায়ের পরিমাণ ০ এর চেয়ে বেশি হতে হবে।" };
 
-    await prisma.rentedMillPayment.update({
+    const saved = await prisma.rentedMillPayment.update({
       where: { id: paymentId },
       data: {
         partyId,
@@ -1050,6 +1073,7 @@ export async function updatePartyPaymentAction(paymentId: string, formData: Form
       },
     });
 
+    await logMill(ctx, "UPDATE", "PAYMENT", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: `টাকা গ্রহণ রশিদ (${payment.receiptNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
   } catch (err) {
@@ -1066,12 +1090,13 @@ export async function deletePartyPaymentAction(paymentId: string) {
   });
   if (!payment) throw new Error("পেমেন্ট রেকর্ডটি পাওয়া যায়নি।");
 
-  await checkEditOrDeleteAccess(payment.status);
+  const { ctx } = await checkEditOrDeleteAccess(payment.status);
 
   await prisma.rentedMillPayment.delete({
     where: { id: paymentId },
   });
 
+  await logMill(ctx, "DELETE", "PAYMENT", payment);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `পেমেন্ট রেকর্ড (${payment.receiptNo}) সফলভাবে মুছে ফেলা হয়েছে।` };
 }
@@ -1140,7 +1165,7 @@ export async function createPaddyReceiptAction(formData: FormData) {
 
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-    const { code: receiptNo } = await createWithUniqueCode(
+    const { code: receiptNo, record: logged } = await createWithUniqueCode(
       async () =>
         (await prisma.rentedMillPaddyReceipt.findMany({ select: { receiptNo: true } })).map(
           (r) => r.receiptNo
@@ -1171,6 +1196,7 @@ export async function createPaddyReceiptAction(formData: FormData) {
         })
     );
 
+    await logMill(ctx, "CREATE", "PADDY_RECEIPT", logged);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -1202,7 +1228,7 @@ export async function updatePaddyReceiptAction(receiptId: string, formData: Form
       };
     }
 
-    await checkEditOrDeleteAccess(receipt.status);
+    const { ctx } = await checkEditOrDeleteAccess(receipt.status);
 
     const partyId = String(formData.get("partyId") || "").trim() || receipt.partyId;
     const date = parseSafeDate(formData.get("date"), receipt.date);
@@ -1233,7 +1259,7 @@ export async function updatePaddyReceiptAction(receiptId: string, formData: Form
     const totalBillAmount = Math.round(standardBags75kg * ratePerStandardBag);
     const notes = String(formData.get("notes") || "").trim() || null;
 
-    await prisma.rentedMillPaddyReceipt.update({
+    const saved = await prisma.rentedMillPaddyReceipt.update({
       where: { id: receiptId },
       data: {
         partyId,
@@ -1253,6 +1279,7 @@ export async function updatePaddyReceiptAction(receiptId: string, formData: Form
       },
     });
 
+    await logMill(ctx, "UPDATE", "PADDY_RECEIPT", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: `ধান প্রাপ্তি রশিদ (${receipt.receiptNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
   } catch (err) {
@@ -1272,12 +1299,13 @@ export async function deletePaddyReceiptAction(receiptId: string) {
     throw new Error("এই ধান প্রাপ্তি রশিদটি লাভ-ক্ষতি নিষ্পত্তিতে অন্তর্ভুক্ত হয়েছে। মুছে ফেলার পূর্বে নিষ্পত্তি রেকর্ড বাতিল করুন।");
   }
 
-  await checkEditOrDeleteAccess(receipt.status);
+  const { ctx } = await checkEditOrDeleteAccess(receipt.status);
 
   await prisma.rentedMillPaddyReceipt.delete({
     where: { id: receiptId },
   });
 
+  await logMill(ctx, "DELETE", "PADDY_RECEIPT", receipt);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `ধান প্রাপ্তি রেকর্ড (${receipt.receiptNo}) সফলভাবে মুছে ফেলা হয়েছে।` };
 }
@@ -1303,7 +1331,7 @@ export async function createDryerMillingAction(formData: FormData) {
 
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
 
-    const { code: entryNo } = await createWithUniqueCode(
+    const { code: entryNo, record: logged } = await createWithUniqueCode(
       async () =>
         (await prisma.rentedMillDryerMilling.findMany({ select: { entryNo: true } })).map(
           (r) => r.entryNo
@@ -1326,6 +1354,7 @@ export async function createDryerMillingAction(formData: FormData) {
         })
     );
 
+    await logMill(ctx, "CREATE", "DRYER_MILLING", logged);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -1351,7 +1380,7 @@ export async function updateDryerMillingAction(entryId: string, formData: FormDa
     });
     if (!entry) return { ok: false as const, message: "ডায়ার / ছাটাই রেকর্ডটি পাওয়া যায়নি।" };
 
-    await checkEditOrDeleteAccess(entry.status);
+    const { ctx } = await checkEditOrDeleteAccess(entry.status);
 
     const partyId = String(formData.get("partyId") || "").trim() || entry.partyId;
     const date = parseSafeDate(formData.get("date"), entry.date);
@@ -1364,7 +1393,7 @@ export async function updateDryerMillingAction(entryId: string, formData: FormDa
       return { ok: false as const, message: "ব্যবহৃত বস্তা বা ছাটাইকৃত কেজি ০ এর চেয়ে বেশি হতে হবে।" };
     }
 
-    await prisma.rentedMillDryerMilling.update({
+    const saved = await prisma.rentedMillDryerMilling.update({
       where: { id: entryId },
       data: {
         partyId,
@@ -1376,6 +1405,7 @@ export async function updateDryerMillingAction(entryId: string, formData: FormDa
       },
     });
 
+    await logMill(ctx, "UPDATE", "DRYER_MILLING", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: `ডায়ার / ছাটাই এন্ট্রি (${entry.entryNo}) সফলভাবে হালনাগাদ করা হয়েছে।` };
   } catch (err) {
@@ -1392,12 +1422,13 @@ export async function deleteDryerMillingAction(entryId: string) {
   });
   if (!entry) throw new Error("ডায়ার / ছাটাই রেকর্ডটি পাওয়া যায়নি।");
 
-  await checkEditOrDeleteAccess(entry.status);
+  const { ctx } = await checkEditOrDeleteAccess(entry.status);
 
   await prisma.rentedMillDryerMilling.delete({
     where: { id: entryId },
   });
 
+  await logMill(ctx, "DELETE", "DRYER_MILLING", entry);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `ডায়ার / ছাটাই রেকর্ড (${entry.entryNo}) সফলভাবে মুছে ফেলা হয়েছে।` };
 }
@@ -1413,23 +1444,24 @@ export async function approveRentedMillEntryAction({
 }) {
   try {
     const { ctx } = await checkAdminAccess();
+    let row: Parameters<typeof logMill>[3];
 
     if (type === "PAYMENT") {
-      await prisma.rentedMillPayment.update({ where: { id }, data: { status: "APPROVED" } });
+      row = await prisma.rentedMillPayment.update({ where: { id }, data: { status: "APPROVED" } });
     } else if (type === "EXPENSE") {
-      await prisma.rentedMillExpense.update({ where: { id }, data: { status: "APPROVED" } });
+      row = await prisma.rentedMillExpense.update({ where: { id }, data: { status: "APPROVED" } });
     } else if (type === "PADDY_RECEIPT") {
-      await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "APPROVED" } });
+      row = await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "APPROVED" } });
     } else if (type === "DRYER_MILLING") {
-      await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "APPROVED" } });
+      row = await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "APPROVED" } });
     } else if (type === "MILLING_BILL") {
-      await prisma.rentedMillBill.update({ where: { id }, data: { status: "APPROVED" } });
+      row = await prisma.rentedMillBill.update({ where: { id }, data: { status: "APPROVED" } });
     } else if (type === "BYPRODUCT_SALE") {
-      await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "APPROVED" } });
+      row = await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "APPROVED" } });
     } else if (type === "FUND_TRANSACTION") {
       const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
       if (!tx) return { ok: false as const, message: "তহবিল এন্ট্রি পাওয়া যায়নি।" };
-      await prisma.rentedMillFundTransaction.update({
+      row = await prisma.rentedMillFundTransaction.update({
         where: { id },
         data: {
           status: "APPROVED",
@@ -1445,6 +1477,7 @@ export async function approveRentedMillEntryAction({
       return { ok: false as const, message: "অকার্যকর এন্ট্রি ধরণ।" };
     }
 
+    await logMill(ctx, "UPDATE", type, row, { action: "APPROVE" });
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: "এন্ট্রিটি সফলভাবে অনুমোদন করা হয়েছে।" };
   } catch (err) {
@@ -1470,8 +1503,8 @@ export async function unlockRentedMillEntryAction({ type, id }: { type: RentedMi
     const row = model ? await model.findUnique({ where: { id } }) : null;
     if (!row) return { ok: false as const, message: "এন্ট্রি পাওয়া যায়নি।" };
     if (row.isSettled) return { ok: false as const, message: "এন্ট্রিটি লাভ-ক্ষতি নিষ্পত্তিতে আছে — আগে নিষ্পত্তি বাতিল করুন।" };
-    await model.update({ where: { id }, data: { status: "PENDING" } });
-    await audit({ businessId: ctx.business.id, userId: ctx.user.id, action: "UPDATE", entity: `RentedMill:${type}`, entityId: id, details: { action: "UNLOCK" } });
+    const opened = await model.update({ where: { id }, data: { status: "PENDING" } });
+    await logMill(ctx, "UPDATE", type, opened as Parameters<typeof logMill>[3], { action: "UNLOCK" });
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: "লক খোলা হয়েছে — সংশোধন করে আবার অনুমোদন দিন।" };
   } catch (err) {
@@ -1487,23 +1520,24 @@ export async function rejectRentedMillEntryAction({
   id: string;
 }) {
   try {
-    await checkAdminAccess();
+    const { ctx } = await checkAdminAccess();
+    let row: Parameters<typeof logMill>[3];
 
     if (type === "PAYMENT") {
-      await prisma.rentedMillPayment.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillPayment.update({ where: { id }, data: { status: "REJECTED" } });
     } else if (type === "EXPENSE") {
-      await prisma.rentedMillExpense.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillExpense.update({ where: { id }, data: { status: "REJECTED" } });
     } else if (type === "PADDY_RECEIPT") {
-      await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillPaddyReceipt.update({ where: { id }, data: { status: "REJECTED" } });
     } else if (type === "DRYER_MILLING") {
-      await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillDryerMilling.update({ where: { id }, data: { status: "REJECTED" } });
     } else if (type === "MILLING_BILL") {
-      await prisma.rentedMillBill.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillBill.update({ where: { id }, data: { status: "REJECTED" } });
     } else if (type === "BYPRODUCT_SALE") {
-      await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillByproductSale.update({ where: { id }, data: { status: "REJECTED" } });
     } else if (type === "FUND_TRANSACTION") {
       const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
-      await prisma.rentedMillFundTransaction.update({ where: { id }, data: { status: "REJECTED" } });
+      row = await prisma.rentedMillFundTransaction.update({ where: { id }, data: { status: "REJECTED" } });
       if (tx?.bankAccountId) {
         await recomputeBankBalance(tx.bankAccountId);
       }
@@ -1511,6 +1545,7 @@ export async function rejectRentedMillEntryAction({
       return { ok: false as const, message: "অকার্যকর এন্ট্রি ধরণ।" };
     }
 
+    await logMill(ctx, "UPDATE", type, row, { action: "REJECT" });
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: "এন্ট্রিটি বাতিল করা হয়েছে।" };
   } catch (err) {
@@ -1671,6 +1706,7 @@ export async function createSettlementAction(formData: FormData) {
       })
   );
 
+  await logMill(ctx, "CREATE", "SETTLEMENT", { id: settlement.id, settlementNo: settlement.settlementNo, amount: settlement.netProfit });
   revalidatePath("/rented-mill", "layout");
   return {
     ok: true,
@@ -1680,9 +1716,9 @@ export async function createSettlementAction(formData: FormData) {
 }
 
 export async function deleteSettlementAction(settlementId: string) {
-  await checkAdminAccess();
+  const { ctx } = await checkAdminAccess();
 
-  await prisma.$transaction(async (tx) => {
+  const removed = await prisma.$transaction(async (tx) => {
     await tx.rentedMillPaddyReceipt.updateMany({
       where: { settlementId },
       data: { settlementId: null, isSettled: false },
@@ -1699,11 +1735,12 @@ export async function deleteSettlementAction(settlementId: string) {
       where: { settlementId },
       data: { settlementId: null, isSettled: false },
     });
-    await tx.rentedMillSettlement.delete({
+    return tx.rentedMillSettlement.delete({
       where: { id: settlementId },
     });
   });
 
+  await logMill(ctx, "DELETE", "SETTLEMENT", { id: removed.id, settlementNo: removed.settlementNo, amount: removed.netProfit });
   revalidatePath("/rented-mill", "layout");
   return {
     ok: true,
@@ -1747,7 +1784,7 @@ export async function recomputeBankBalance(bankAccountId: string) {
 }
 
 export async function createRentedMillBankAccountAction(formData: FormData) {
-  await checkWriteAccess();
+  const { ctx } = await checkWriteAccess();
   const bankName = String(formData.get("bankName") || "").trim();
   const accountName = String(formData.get("accountName") || "").trim() || null;
   const accountNumber = String(formData.get("accountNumber") || "").trim();
@@ -1772,12 +1809,13 @@ export async function createRentedMillBankAccountAction(formData: FormData) {
     },
   });
 
+  await logMill(ctx, "CREATE", "BANK_ACCOUNT", bank);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `ব্যাংক হিসাব (${bank.bankName}) সফলভাবে যুক্ত করা হয়েছে।`, bank };
 }
 
 export async function updateRentedMillBankAccountAction(formData: FormData) {
-  await checkWriteAccess();
+  const { ctx } = await checkWriteAccess();
   const id = String(formData.get("id") || "").trim();
   const bankName = String(formData.get("bankName") || "").trim();
   const accountName = String(formData.get("accountName") || "").trim() || null;
@@ -1791,7 +1829,7 @@ export async function updateRentedMillBankAccountAction(formData: FormData) {
     throw new Error("ব্যাংকের আইডি, নাম এবং হিসাব নং দেওয়া বাধ্যতামূলক।");
   }
 
-  await prisma.rentedMillBankAccount.update({
+  const saved = await prisma.rentedMillBankAccount.update({
     where: { id },
     data: {
       bankName,
@@ -1805,19 +1843,22 @@ export async function updateRentedMillBankAccountAction(formData: FormData) {
   });
 
   await recomputeBankBalance(id);
+  await logMill(ctx, "UPDATE", "BANK_ACCOUNT", saved);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: "ব্যাংক হিসাব সফলভাবে হালনাগাদ করা হয়েছে।" };
 }
 
 export async function deleteRentedMillBankAccountAction(id: string) {
-  await checkAdminAccess();
+  const { ctx } = await checkAdminAccess();
   const txCount = await prisma.rentedMillFundTransaction.count({ where: { bankAccountId: id } });
   if (txCount > 0) {
-    await prisma.rentedMillBankAccount.update({ where: { id }, data: { isActive: false } });
+    const off = await prisma.rentedMillBankAccount.update({ where: { id }, data: { isActive: false } });
+      await logMill(ctx, "UPDATE", "BANK_ACCOUNT", off);
     revalidatePath("/rented-mill", "layout");
     return { ok: true, message: "ব্যাংক হিসেবে লেনদেন থাকায় এটি নিষ্ক্রিয় (Inactive) করা হয়েছে।" };
   }
-  await prisma.rentedMillBankAccount.delete({ where: { id } });
+  const gone = await prisma.rentedMillBankAccount.delete({ where: { id } });
+    await logMill(ctx, "DELETE", "BANK_ACCOUNT", gone);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: "ব্যাংক হিসাব সফলভাবে মুছে ফেলা হয়েছে।" };
 }
@@ -1884,6 +1925,7 @@ export async function createFundTransactionAction(formData: FormData) {
       await recomputeBankBalance(bankAccountId);
     }
 
+    await logMill(ctx, "CREATE", "FUND_TRANSACTION", tx);
     revalidatePath("/rented-mill", "layout");
     return {
       ok: true as const,
@@ -1907,7 +1949,7 @@ export async function updateFundTransactionAction(formData: FormData) {
     const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
     if (!tx) return { ok: false as const, message: "লেনদেনটি পাওয়া যায়নি।" };
 
-    await checkEditOrDeleteAccess(tx.status);
+    const { ctx } = await checkEditOrDeleteAccess(tx.status);
 
     const partyType = String(formData.get("partyType") || tx.partyType) as "BANK" | "OWNER_1" | "OWNER_2";
     const partnerName = String(formData.get("partnerName") || "").trim() || null;
@@ -1924,7 +1966,7 @@ export async function updateFundTransactionAction(formData: FormData) {
 
     const oldBankAccountId = tx.bankAccountId;
 
-    await prisma.rentedMillFundTransaction.update({
+    const saved = await prisma.rentedMillFundTransaction.update({
       where: { id },
       data: {
         partyType,
@@ -1943,6 +1985,7 @@ export async function updateFundTransactionAction(formData: FormData) {
       if (bankAccountId && bankAccountId !== oldBankAccountId) await recomputeBankBalance(bankAccountId);
     }
 
+    await logMill(ctx, "UPDATE", "FUND_TRANSACTION", saved);
     revalidatePath("/rented-mill", "layout");
     return { ok: true as const, message: "তহবিল লেনদেন সফলভাবে হালনাগাদ করা হয়েছে।" };
   } catch (err) {
@@ -1957,7 +2000,7 @@ export async function deleteFundTransactionAction(id: string) {
   const tx = await prisma.rentedMillFundTransaction.findUnique({ where: { id } });
   if (!tx) throw new Error("লেনদেনটি পাওয়া যায়নি।");
 
-  await checkEditOrDeleteAccess(tx.status);
+  const { ctx } = await checkEditOrDeleteAccess(tx.status);
 
   const bankAccountId = tx.bankAccountId;
   const wasIncluded = tx.status !== "REJECTED";
@@ -1968,6 +2011,7 @@ export async function deleteFundTransactionAction(id: string) {
     await recomputeBankBalance(bankAccountId);
   }
 
+  await logMill(ctx, "DELETE", "FUND_TRANSACTION", tx);
   revalidatePath("/rented-mill", "layout");
   return { ok: true, message: `তহবিল লেনদেন (${tx.transactionNo}) মুছে ফেলা হয়েছে।` };
 }

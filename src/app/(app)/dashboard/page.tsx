@@ -1,3 +1,4 @@
+import { MyDailyWorkCard } from "@/components/my-daily-work-card";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -83,6 +84,7 @@ export default async function DashboardPage() {
       return (
         <>
           <DashboardHeader ctx={ctx} note={`${t("ডিপো ড্যাশবোর্ড")} — ${t("ডিপো ব্যবস্থাপনার সারসংক্ষেপ")}`} />
+          <MyDailyWorkCard />
           <DepotPanel ctx={ctx} />
         </>
       );
@@ -99,6 +101,7 @@ export default async function DashboardPage() {
     return (
       <>
         <DashboardHeader ctx={ctx} note={t("আমার কাস্টমার ও সরবরাহকারী")} />
+        <MyDailyWorkCard />
         <QuickActions quick={quick} label={t("দ্রুত কাজ")} />
         <AssignedDashboard ctx={ctx} />
       </>
@@ -110,6 +113,7 @@ export default async function DashboardPage() {
   return (
     <>
       <DashboardHeader ctx={ctx} />
+      <MyDailyWorkCard />
 
       {/* ১. ১ম সেকশন (একদম উপরে): "ক্যাশ বুক ও বর্তমান ক্যাশ ব্যালেন্স" */}
       <CashAndBalancesSection ctx={ctx} />

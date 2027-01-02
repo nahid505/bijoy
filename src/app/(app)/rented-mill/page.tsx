@@ -1,3 +1,4 @@
+import { MyDailyWorkCard } from "@/components/my-daily-work-card";
 import type { Metadata } from "next";
 import { logServerError, formatServerErrorInfo, type ServerErrorInfo } from "@/lib/server-diagnostics";
 import Link from "next/link";
@@ -552,6 +553,8 @@ export default async function RentedMillDashboardPage({
       </div>
 
       {/* Quick Action Cards & Pending Approvals */}
+      <MyDailyWorkCard />
+
       <QuickActionsClient
         role={role}
         parties={allParties}

@@ -16,7 +16,7 @@ const sidebar = (granted: string[], businessType: string) =>
     const modules = businessModules([businessType]);
     if (e.module && !modules.has(e.module)) return [];
     if (e.children) {
-      const c = e.children.filter((x) => (!x.module || modules.has(x.module)) && !(x.hiddenWithModule && modules.has(x.hiddenWithModule)) && hasPermission(granted, x.permission));
+      const c = e.children.filter((x) => (!x.module || modules.has(x.module)) && !(x.hiddenWithModule && modules.has(x.hiddenWithModule)) && (!x.permission || hasPermission(granted, x.permission)));
       return c.length ? [{ key: e.key, children: c.map((x) => x.href) }] : [];
     }
     return !e.permission || hasPermission(granted, e.permission) ? [{ key: e.key, children: [] as string[] }] : [];
@@ -52,7 +52,8 @@ describe("depot permissions (ডিপো ব্যবস্থাপনা)", (
 
   it("sidebar: each depot item needs its own key; the full role sees the whole depot menu", () => {
     const s = sidebar(depotOnly, "DEPOT");
-    expect(s.map((e) => e.key)).toEqual(["dashboard", "depot", "account"]); // account = own profile / password only
+    expect(s.map((e) => e.key)).toEqual(["dashboard", "depot", "reports", "account"]); // account = own profile / password only; reports = own day only
+    expect(s[2].children).toEqual(["/reports/my-daily-work"]);
     expect(s[1].children).toEqual([
       "/depot/deliveries", "/depot/deliveries/new", "/depot/products", "/depot/dealers", "/depot/stock-in", "/depot/collections", "/depot/payments", "/depot/stock-adjust", "/depot/expenses", "/depot/commission",
       "/reports/depot-market-dues", "/reports/depot-commission", "/reports/depot-deliveries", "/reports/depot-free", "/reports/depot-company-ledger", "/reports/depot-profit-loss", "/reports/depot-cash-book",
@@ -74,7 +75,7 @@ describe("depot permissions (ডিপো ব্যবস্থাপনা)", (
     expect(depotMenu(["depot:cashbook"])).toEqual(["/reports/depot-cash-book"]);
     expect(depotMenu(["depot:view", "depot:scheme_manage"])).toEqual(["/depot/deliveries", "/depot/commission", "/reports/depot-free"]);
     // the same keys outside a depot business open no menu but the dashboard link
-    expect(sidebar(depotOnly, "RETAIL").map((e) => e.key)).toEqual(["dashboard", "account"]);
+    expect(sidebar(depotOnly, "RETAIL").map((e) => e.key)).toEqual(["dashboard", "reports", "account"]);
   });
 
   it("voucher access: depot keys open depot-book vouchers only, each with its own key", () => {
