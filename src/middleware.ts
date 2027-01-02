@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requestOrigin } from "@/lib/request-origin";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 
 const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password", "/pricing", "/api/health", "/api/cron", "/api/sms/dlr", "/api/billing/callback", "/api/billing/webhook", "/shop", "/api/shop"]; // /shop is the public online store; /api/cron and /api/sms/dlr authenticate with their own secrets
@@ -45,9 +46,8 @@ export async function middleware(req: NextRequest) {
     pathname === "/" || pathname.startsWith("/screenshots/") || /^\/profile\.(jpe?g|png|webp)$/.test(pathname) || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session && !isPublic) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/login";
-    url.search = pathname !== "/" ? `?next=${encodeURIComponent(pathname + search)}` : "";
+    const url = new URL("/login", requestOrigin(req.headers, req.nextUrl, https));
+    if (pathname !== "/") url.search = `?next=${encodeURIComponent(pathname + search)}`;
     return withSecurityHeaders(NextResponse.redirect(url), csp, https);
   }
 
